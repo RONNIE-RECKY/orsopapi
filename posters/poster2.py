@@ -85,7 +85,7 @@ def render(t, outdir):
     yy, xx = np.mgrid[0:H, 0:W].astype(float)
     dist = np.sqrt(((xx - W / 2) / (W * 0.62)) ** 2 + ((yy - H * 0.36) / (H * 0.42)) ** 2)
     spot = (np.clip(1 - dist, 0, 1) ** 1.8 * 0.42)[..., None]
-    bg = np.array(base) + (np.array(glowc) - np.array(base)) * spot
+    bg = np.array(base) + (np.array([70, 70, 72]) - np.array(base)) * spot  # neutral spotlight
     canvas = Image.fromarray(bg.astype('uint8'), 'RGB')
 
     # brand motif (behind subject)
@@ -104,13 +104,13 @@ def render(t, outdir):
     fx = np.clip(np.minimum(np.arange(gw), gw - np.arange(gw)) / (gw * 0.20), 0, 1)
     alpha = Image.fromarray((np.asarray(alpha) * fy[:, None] * fx[None, :]).astype('uint8'))
     g = np.asarray(gray).astype(float)[..., None] / 255
-    shadow = np.array(base) * 0.6
+    shadow = np.array([6, 6, 6])  # pure black & white photo
     light = np.array([246, 244, 240])
     duo = Image.fromarray((shadow + (light - shadow) * g).astype('uint8'), 'RGB')
     px, py = (W - gw) // 2 - 40, 250
     glow = Image.new('L', (W, H), 0); glow.paste(alpha, (px, py))
     glow = glow.filter(ImageFilter.GaussianBlur(70)).point(lambda v: int(v * 0.45))
-    canvas = Image.composite(Image.new('RGB', (W, H), lerp(glowc, (255, 255, 255), .15)), canvas, glow)
+    canvas = Image.composite(Image.new('RGB', (W, H), (120, 120, 122)), canvas, glow)
     canvas.paste(duo, (px, py), alpha)
 
     # darken lower half for type
