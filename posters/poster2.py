@@ -3,7 +3,7 @@ and the logo sits directly on the artwork (no white card)."""
 import sys, os, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from poster import (W, H, HERE, bw_subject, spaced, centered, wrap,
+from poster import (font, W, H, HERE, bw_subject, spaced, centered, wrap,
                     CINZEL, CINZEL_R, CORM_I, CORM, MONT, MONT_L)
 
 def lerp(a, b, t):
@@ -119,9 +119,9 @@ def render(t, outdir):
     canvas = Image.composite(Image.new('RGB', (W, H), base), canvas, gmask)
 
     d = ImageDraw.Draw(canvas)
-    WHITE = (246, 244, 240)
-    SOFT = lerp((200, 198, 194), acc, .12)
-    DIM = lerp((140, 138, 134), acc, .25)
+    WHITE = (255, 255, 255)
+    SOFT = (250, 250, 250)
+    DIM = (238, 238, 238)
 
     # thin brand-coloured frame
     fr = Image.new('RGBA', (W, H), (0, 0, 0, 0))
@@ -137,11 +137,11 @@ def render(t, outdir):
     # name block
     cx = W / 2
     y = 1555
-    centered(d, y, 'Dr.', CORM_I(80), acc)
+    centered(d, y, 'Dr.', CORM_I(80), WHITE)
     y += 170
     spaced(d, (cx, y), 'JOSE CHAMELEONE', CINZEL(150), WHITE, 14)
     y += 88
-    spaced(d, (cx, y), 'JOSEPH MAYANJA', MONT_L(36), DIM, 18)
+    spaced(d, (cx, y), 'JOSEPH MAYANJA', MONT(36), DIM, 18)
     y += 110
     d.text((cx - 230, y), '1979', font=CINZEL_R(68), fill=SOFT, anchor='rs')
     d.text((cx + 230, y), '2026', font=CINZEL_R(68), fill=SOFT, anchor='ls')
@@ -152,7 +152,7 @@ def render(t, outdir):
     y += 110
     centered(d, y, '“The voice of East Africa. The music lives on.”', CORM_I(64), WHITE)
     y += 30
-    fnt = CORM(42)
+    fnt = font('expo-google-fonts-cormorant', 'CormorantGaramond_600SemiBold.ttf', 44)
     for line in wrap(d, STATEMENT, fnt, 1760):
         y += 58
         centered(d, y, line, fnt, SOFT)
@@ -170,7 +170,7 @@ def render(t, outdir):
     canvas = Image.composite(Image.new('RGB', (W, H), lerp(base, acc, .35)), canvas, halo)
     canvas.paste(logo, (int(cx - lw / 2), ly), logo)
     d = ImageDraw.Draw(canvas)
-    spaced(d, (cx, ly - 70), 'WITH DEEPEST SYMPATHY FROM', MONT(24), DIM, 10)
+    spaced(d, (cx, ly - 70), 'WITH DEEPEST SYMPATHY FROM', MONT(26), DIM, 10)
 
     # grain + save
     noise = np.random.default_rng(7).normal(0, 6, (H, W, 1))
