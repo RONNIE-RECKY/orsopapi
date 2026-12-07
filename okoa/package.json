@@ -1,0 +1,29 @@
+{
+  "name": "okoa",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Roadside assistance marketplace: drivers, mechanics, tow operators, fuel stations and parts dealers.",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @okoa/api",
+    "dev:admin": "npm run dev -w @okoa/admin",
+    "dev:driver": "npm run start -w @okoa/driver",
+    "dev:provider": "npm run start -w @okoa/provider",
+    "db:migrate": "npm run db:migrate -w @okoa/api",
+    "db:seed": "npm run db:seed -w @okoa/api",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "typescript": "~6.0.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
