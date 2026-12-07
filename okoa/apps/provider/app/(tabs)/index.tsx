@@ -31,6 +31,7 @@ import {
   useSetAvailability,
   useStats,
 } from '@/api';
+import { ActionSheet } from '@/components/ActionSheet';
 import { JobCard } from '@/components/JobCard';
 import { OfferCard } from '@/components/OfferCard';
 import { currentPosition, getLocationAccess, requestLocationAccess, usePosition } from '@/location';
@@ -156,17 +157,27 @@ function AvailabilityCard({
   onError: (message: string | null) => void;
 }) {
   const availability = useSetAvailability();
+  const [disclosure, setDisclosure] = useState(false);
   const online = provider.isOnline;
   const takesJobs = PROVIDER_TYPE_CONFIG[provider.type].dispatchable && provider.offersMobileService;
 
   async function toggle(next: boolean) {
     onError(null);
+    if (!next) {
+      await availability.mutateAsync({ online: false }).catch((err) => onError(errorMessage(err)));
+      return;
+    }
+    // App store policy: explain background location before the system prompt.
+    if (Platform.OS !== 'web' && !(await getLocationAccess()).background) {
+      setDisclosure(true);
+      return;
+    }
+    await goOnline(false);
+  }
+
+  async function goOnline(askBackground: boolean) {
     try {
-      if (!next) {
-        await availability.mutateAsync({ online: false });
-        return;
-      }
-      const access = await requestLocationAccess();
+      const access = await requestLocationAccess(askBackground);
       if (!access.foreground) {
         onError('Turn on location access so we can send you jobs nearby.');
         return;
@@ -203,6 +214,16 @@ function AvailabilityCard({
           accessibilityLabel={online ? 'Go offline' : 'Go online'}
         />
       ) : null}
+      <ActionSheet
+        visible={disclosure}
+        title="Share your location while online"
+        message="Okoa Partner collects your location to send you nearby jobs and to show customers you are on the way, including when the app is closed or not in use. Sharing stops when you go offline."
+        options={[
+          { label: 'Allow location access', icon: 'location-outline', onPress: () => void goOnline(true) },
+          { label: 'Only while the app is open', icon: 'phone-portrait-outline', onPress: () => void goOnline(false) },
+        ]}
+        onClose={() => setDisclosure(false)}
+      />
     </View>
   );
 }

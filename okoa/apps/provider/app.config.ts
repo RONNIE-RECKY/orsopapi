@@ -18,6 +18,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       LSApplicationQueriesSchemes: ['comgooglemaps', 'whatsapp', 'tel'],
+      // Location keeps flowing to customers while the partner navigates in another app.
+      UIBackgroundModes: ['location'],
     },
   },
   android: {

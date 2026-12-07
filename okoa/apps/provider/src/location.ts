@@ -55,11 +55,17 @@ export interface LocationAccess {
   background: boolean;
 }
 
-export async function requestLocationAccess(): Promise<LocationAccess> {
+/**
+ * Asks for location access. Background access is only requested when
+ * `background` is true, i.e. after the in-app disclosure has been shown.
+ */
+export async function requestLocationAccess(background = false): Promise<LocationAccess> {
   const fg = await Location.requestForegroundPermissionsAsync();
   if (fg.status !== 'granted') return { foreground: false, background: false };
   if (!native) return { foreground: true, background: false };
-  const bg = await Location.requestBackgroundPermissionsAsync().catch(() => null);
+  const bg = background
+    ? await Location.requestBackgroundPermissionsAsync().catch(() => null)
+    : await Location.getBackgroundPermissionsAsync().catch(() => null);
   return { foreground: true, background: bg?.status === 'granted' };
 }
 
