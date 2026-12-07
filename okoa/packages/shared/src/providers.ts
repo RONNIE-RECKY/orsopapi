@@ -26,6 +26,7 @@ export interface ProviderTypeConfig {
   label: string;
   plural: string;
   description: string;
+  /** MaterialCommunityIcons glyph. */
   icon: string;
   /** Whether this kind of business can receive live dispatch jobs. */
   dispatchable: boolean;
@@ -41,7 +42,7 @@ export const PROVIDER_TYPE_CONFIG: Record<ProviderType, ProviderTypeConfig> = {
     label: 'Mechanic / Garage',
     plural: 'Mechanics & garages',
     description: 'Roadside repairs, diagnostics and workshop servicing.',
-    icon: 'construct',
+    icon: 'wrench',
     dispatchable: true,
     requiredDocuments: [...IDENTITY, 'trading_licence', 'premises_photo'],
     optionalDocuments: ['trade_certificate', 'business_registration', 'tin_certificate'],
@@ -60,7 +61,7 @@ export const PROVIDER_TYPE_CONFIG: Record<ProviderType, ProviderTypeConfig> = {
     label: 'Tow truck',
     plural: 'Tow trucks',
     description: 'Breakdown recovery and vehicle towing.',
-    icon: 'car-sport',
+    icon: 'tow-truck',
     dispatchable: true,
     requiredDocuments: [
       ...IDENTITY,
@@ -76,7 +77,7 @@ export const PROVIDER_TYPE_CONFIG: Record<ProviderType, ProviderTypeConfig> = {
     label: 'Fuel station',
     plural: 'Fuel stations',
     description: 'Fuel sales and emergency fuel delivery.',
-    icon: 'water',
+    icon: 'gas-station',
     dispatchable: true,
     requiredDocuments: [...IDENTITY, 'trading_licence', 'petroleum_licence', 'premises_photo'],
     optionalDocuments: ['business_registration', 'tin_certificate'],
@@ -104,7 +105,7 @@ export const PROVIDER_TYPE_CONFIG: Record<ProviderType, ProviderTypeConfig> = {
     label: 'Tyre service',
     plural: 'Tyre services',
     description: 'Puncture repair, wheel change and balancing.',
-    icon: 'ellipse-outline',
+    icon: 'tire',
     dispatchable: true,
     requiredDocuments: [...IDENTITY, 'trading_licence'],
     optionalDocuments: ['premises_photo'],
@@ -114,7 +115,7 @@ export const PROVIDER_TYPE_CONFIG: Record<ProviderType, ProviderTypeConfig> = {
     label: 'Auto electrician',
     plural: 'Auto electricians',
     description: 'Batteries, jump starts, wiring and starter problems.',
-    icon: 'flash',
+    icon: 'car-battery',
     dispatchable: true,
     requiredDocuments: [...IDENTITY, 'trading_licence'],
     optionalDocuments: ['trade_certificate', 'premises_photo'],

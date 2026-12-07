@@ -81,6 +81,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(helmet, { crossOriginResourcePolicy: { policy: 'cross-origin' } });
   await app.register(cors, {
     origin: config.corsOrigins.length ? config.corsOrigins : !config.isProduction,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
     credentials: false,
   });
   if (config.rateLimitEnabled) {

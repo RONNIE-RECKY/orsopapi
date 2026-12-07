@@ -5,6 +5,9 @@ export interface LatLng {
 
 const EARTH_RADIUS_M = 6_371_008.8;
 
+/** Roads are rarely straight; multiply straight-line distance by this for a road estimate. */
+export const ROAD_DISTANCE_FACTOR = 1.3;
+
 /** Average door-to-door speed in congested urban traffic, used for rough ETAs. */
 const URBAN_SPEED_KMH = 22;
 

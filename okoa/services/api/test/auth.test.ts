@@ -113,3 +113,15 @@ describe('access control', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('cors', () => {
+  it('allows browsers to send every verb the API uses', async () => {
+    const res = await t.app.inject({
+      method: 'OPTIONS',
+      url: '/v1/me',
+      headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'PATCH' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-allow-methods']).toContain('PATCH');
+  });
+});

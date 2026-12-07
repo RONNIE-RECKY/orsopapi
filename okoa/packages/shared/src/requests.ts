@@ -51,13 +51,14 @@ export type OfferStatus = (typeof OFFER_STATUSES)[number];
 export interface ServiceKindConfig {
   label: string;
   tagline: string;
+  /** MaterialCommunityIcons glyph. */
   icon: string;
 }
 
 export const SERVICE_KIND_CONFIG: Record<ServiceKind, ServiceKindConfig> = {
-  mechanic: { label: 'Mechanic', tagline: 'Breakdown help where you are', icon: 'construct' },
-  tow: { label: 'Tow truck', tagline: 'Move your car to safety', icon: 'car-sport' },
-  fuel: { label: 'Fuel delivery', tagline: 'Out of fuel? We’ll bring it', icon: 'water' },
+  mechanic: { label: 'Mechanic', tagline: 'Breakdown help where you are', icon: 'car-wrench' },
+  tow: { label: 'Tow truck', tagline: 'Move your car to safety', icon: 'tow-truck' },
+  fuel: { label: 'Fuel delivery', tagline: 'Out of fuel? We’ll bring it', icon: 'gas-station' },
 };
 
 export const ISSUE_LABEL: Record<IssueType, string> = {

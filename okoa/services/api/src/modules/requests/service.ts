@@ -8,6 +8,7 @@ import {
   distanceMeters,
   estimatePrice,
   maskPhone,
+  ROAD_DISTANCE_FACTOR,
   type CreateRequestInput,
   type Estimate,
   type EstimateRequestInput,
@@ -34,9 +35,6 @@ import { photoUrl, toProviderSummary } from '../providers/mappers';
 import { Dispatcher } from './dispatcher';
 
 type Viewer = 'customer' | 'provider' | 'admin';
-
-/** Straight-line distance understates road distance; this is a typical urban detour factor. */
-const ROAD_FACTOR = 1.3;
 
 const STATUS_TIMESTAMP: Partial<Record<RequestStatus, keyof ServiceRequest>> = {
   arrived: 'arrivedAt',
@@ -151,7 +149,7 @@ export class RequestService {
   async estimate(input: EstimateRequestInput): Promise<Estimate> {
     if (input.service === 'tow') {
       if (!input.dropoff) throw badRequest('Choose where the vehicle should be towed to');
-      return estimatePrice({ service: 'tow', tripMeters: distanceMeters(input.pickup, input.dropoff) * ROAD_FACTOR });
+      return estimatePrice({ service: 'tow', tripMeters: distanceMeters(input.pickup, input.dropoff) * ROAD_DISTANCE_FACTOR });
     }
     if (input.service === 'fuel') {
       if (!input.fuel) throw badRequest('Choose a fuel type and amount');
