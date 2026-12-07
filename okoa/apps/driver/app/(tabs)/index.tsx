@@ -1,0 +1,264 @@
+import {
+  callNumber,
+  colors,
+  firstName,
+  greeting,
+  Icon,
+  Map,
+  radius,
+  Row,
+  SectionTitle,
+  ServiceIcon,
+  shadow,
+  space,
+  Text,
+  useAuth,
+  useCurrentLocation,
+  useSocketEvent,
+} from '@okoa/mobile';
+import { PROVIDER_TYPE_CONFIG, SERVICE_KIND_CONFIG, type ProviderType, type ServiceKind } from '@okoa/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { keys, useActiveRequest, usePlaces } from '@/api';
+import { RequestCard } from '@/components/RequestCard';
+
+const HELP_NOW: ServiceKind[] = ['mechanic', 'tow', 'fuel'];
+const DIRECTORY: { type: ProviderType; label: string }[] = [
+  { type: 'mechanic', label: 'Garages' },
+  { type: 'fuel_station', label: 'Fuel' },
+  { type: 'spare_parts', label: 'Spare parts' },
+  { type: 'tyre_service', label: 'Tyres' },
+  { type: 'auto_electrician', label: 'Electrical' },
+  { type: 'tow_operator', label: 'Towing' },
+];
+
+export default function Home() {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const user = useAuth((s) => s.user);
+  const qc = useQueryClient();
+  const here = useCurrentLocation({ withAddress: true });
+  const active = useActiveRequest();
+  const mechanics = usePlaces('mechanic', here.location);
+
+  useSocketEvent('request:updated', (request) => {
+    qc.setQueryData(keys.request(request.id), request);
+    void qc.invalidateQueries({ queryKey: keys.activeRequest });
+  });
+
+  const mapHeight = Math.round(height * 0.36);
+  const markers = [
+    ...(here.location ? [{ id: 'me', coordinate: here.location, kind: 'me' as const }] : []),
+    ...(mechanics.data ?? []).slice(0, 8).map((p) => ({
+      id: p.id,
+      coordinate: p.location,
+      kind: 'place' as const,
+      icon: 'build' as const,
+      onPress: () => router.push(`/place/${p.id}`),
+    })),
+  ];
+
+  return (
+    <View style={styles.root}>
+      <Map
+        style={{ height: mapHeight + radius.xl }}
+        center={here.location}
+        markers={markers}
+        showsUserLocation
+        bottomInset={radius.xl}
+      />
+
+      <ScrollView
+        style={[styles.sheet, { marginTop: -radius.xl }]}
+        contentContainerStyle={{ padding: space.lg, gap: space.xl, paddingBottom: space.xxxl }}
+      >
+        {active.data ? <RequestCard request={active.data} highlight /> : null}
+
+        <View>
+          <SectionTitle>Get help now</SectionTitle>
+          <View style={{ gap: space.sm }}>
+            {HELP_NOW.map((service) => (
+              <ServiceTile
+                key={service}
+                service={service}
+                disabled={!!active.data}
+                onPress={() => router.push({ pathname: '/request/new', params: { service } })}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View>
+          <SectionTitle>Trusted places near you</SectionTitle>
+          <View style={styles.grid}>
+            {DIRECTORY.map((d) => (
+              <Pressable
+                key={d.type}
+                style={({ pressed }) => [styles.gridItem, pressed && { backgroundColor: colors.canvas }]}
+                onPress={() => router.push(`/places/${d.type}`)}
+                accessibilityRole="button"
+              >
+                <ServiceIcon name={PROVIDER_TYPE_CONFIG[d.type].icon} size={24} color={colors.ink} />
+                <Text variant="label">{d.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        <Pressable style={styles.emergency} onPress={() => callNumber('999')} accessibilityRole="button">
+          <Icon name="medkit" size={20} color={colors.danger} />
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong" color={colors.danger}>
+              In an accident or in danger?
+            </Text>
+            <Text variant="caption" color={colors.inkSoft}>
+              Call police on 999 or 112 first. Okoa is not an emergency service.
+            </Text>
+          </View>
+        </Pressable>
+      </ScrollView>
+
+      <View style={[styles.header, { top: insets.top + space.sm }]}>
+        <View style={styles.headerCard}>
+          <Text variant="caption" color={colors.muted}>
+            {greeting()}
+            {user?.fullName ? `, ${firstName(user.fullName)}` : ''}
+          </Text>
+          <Row gap={4}>
+            <Icon name="location" size={14} color={colors.brand} />
+            <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {here.address ??
+                (here.status === 'denied'
+                  ? 'Location is off'
+                  : here.location
+                    ? 'Your current location'
+                    : 'Finding you…')}
+            </Text>
+          </Row>
+        </View>
+        <Pressable
+          style={styles.roundButton}
+          onPress={() => void here.refresh()}
+          accessibilityLabel="Recentre on my location"
+        >
+          <Icon name="locate" size={20} color={colors.ink} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function ServiceTile({
+  service,
+  onPress,
+  disabled,
+}: {
+  service: ServiceKind;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const cfg = SERVICE_KIND_CONFIG[service];
+  const primary = service === 'mechanic';
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.tile,
+        primary && styles.tilePrimary,
+        pressed && { opacity: 0.9 },
+        disabled && { opacity: 0.45 },
+      ]}
+    >
+      <View style={[styles.tileIcon, primary && { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
+        <ServiceIcon name={cfg.icon} size={26} color={primary ? '#fff' : colors.brand} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text variant="heading" color={primary ? '#fff' : colors.ink}>
+          {cfg.label}
+        </Text>
+        <Text variant="caption" color={primary ? 'rgba(255,255,255,0.85)' : colors.muted}>
+          {cfg.tagline}
+        </Text>
+      </View>
+      <Icon name="arrow-forward" size={20} color={primary ? '#fff' : colors.subtle} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.canvas },
+  header: {
+    position: 'absolute',
+    left: space.lg,
+    right: space.lg,
+    flexDirection: 'row',
+    gap: space.sm,
+    alignItems: 'center',
+  },
+  headerCard: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    ...shadow.raised,
+  },
+  roundButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.raised,
+  },
+  sheet: {
+    flex: 1,
+    backgroundColor: colors.canvas,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+  },
+  tile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  tilePrimary: { backgroundColor: colors.brand, borderColor: colors.brand },
+  tileIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.brandSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  gridItem: {
+    width: '31.8%',
+    flexGrow: 1,
+    alignItems: 'center',
+    gap: space.xs,
+    paddingVertical: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  emergency: {
+    flexDirection: 'row',
+    gap: space.md,
+    alignItems: 'center',
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.dangerSoft,
+  },
+});

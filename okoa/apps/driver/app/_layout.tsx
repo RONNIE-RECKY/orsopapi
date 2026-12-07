@@ -1,0 +1,79 @@
+import { colors, configure, useAuth, useRealtimeConnection } from '@okoa/mobile';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { usePushNotifications } from '@/notifications';
+
+configure({ app: 'driver', apiUrl: process.env.EXPO_PUBLIC_API_URL });
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, staleTime: 15_000 } },
+});
+
+function Navigator() {
+  const status = useAuth((s) => s.status);
+  const hasName = useAuth((s) => Boolean(s.user?.fullName));
+  const signedIn = status === 'signedIn';
+
+  useRealtimeConnection();
+  usePushNotifications();
+
+  useEffect(() => {
+    if (status === 'signedOut') queryClient.clear();
+    if (status !== 'loading') void SplashScreen.hideAsync().catch(() => undefined);
+  }, [status]);
+
+  if (status === 'loading') return null;
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShadowVisible: false,
+        headerTintColor: colors.ink,
+        headerTitleStyle: { fontWeight: '600' },
+        headerBackButtonDisplayMode: 'minimal',
+        headerStyle: { backgroundColor: colors.canvas },
+        contentStyle: { backgroundColor: colors.canvas },
+      }}
+    >
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+      </Stack.Protected>
+
+      <Stack.Protected guard={signedIn && !hasName}>
+        <Stack.Screen
+          name="complete-profile"
+          options={{ title: '', headerStyle: { backgroundColor: colors.surface } }}
+        />
+      </Stack.Protected>
+
+      <Stack.Protected guard={signedIn && hasName}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="request/new" options={{ title: 'Get help' }} />
+        <Stack.Screen name="request/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="places/[type]" options={{ title: '' }} />
+        <Stack.Screen name="place/[id]" options={{ title: '' }} />
+        <Stack.Screen name="vehicles" options={{ title: 'My vehicles' }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  useEffect(() => {
+    void useAuth.getState().hydrate();
+  }, []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <Navigator />
+      </SafeAreaProvider>
+    </QueryClientProvider>
+  );
+}
