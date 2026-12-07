@@ -7,3 +7,7 @@ export * from "./drawings";
 export * from "./paper";
 export * from "./replay";
 export * from "./simulate";
+export * from "./volumeProfile";
+export * from "./strategies";
+export * from "./backtest";
+export * from "./news";
