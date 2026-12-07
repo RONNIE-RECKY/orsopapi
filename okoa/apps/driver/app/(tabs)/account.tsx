@@ -18,8 +18,9 @@ import { router } from 'expo-router';
 import { Alert, Linking, View } from 'react-native';
 import { useVehicles } from '@/api';
 
-const SUPPORT_WHATSAPP = '+256700000000';
-const PROVIDER_APP_URL = 'https://okoa.africa/partners';
+/** Support line and partner sign-up page, set per environment. */
+const SUPPORT_WHATSAPP = process.env.EXPO_PUBLIC_SUPPORT_PHONE || null;
+const PROVIDER_APP_URL = process.env.EXPO_PUBLIC_PARTNER_URL || null;
 
 export default function Account() {
   const user = useAuth((s) => s.user);
@@ -53,24 +54,30 @@ export default function Account() {
         </Card>
       </View>
 
-      <View>
-        <SectionTitle>Help</SectionTitle>
-        <Card padded={false}>
-          <ListRow
-            icon="logo-whatsapp"
-            title="Chat with support"
-            subtitle="We reply 24/7"
-            onPress={() => openWhatsApp(SUPPORT_WHATSAPP, 'Hello Okoa support,')}
-          />
-          <Divider inset={64} />
-          <ListRow
-            icon="briefcase-outline"
-            title="Own a garage, tow truck or station?"
-            subtitle="Join Okoa as a partner"
-            onPress={() => Linking.openURL(PROVIDER_APP_URL)}
-          />
-        </Card>
-      </View>
+      {SUPPORT_WHATSAPP || PROVIDER_APP_URL ? (
+        <View>
+          <SectionTitle>Help</SectionTitle>
+          <Card padded={false}>
+            {SUPPORT_WHATSAPP ? (
+              <ListRow
+                icon="logo-whatsapp"
+                title="Chat with support"
+                subtitle="We reply 24/7"
+                onPress={() => openWhatsApp(SUPPORT_WHATSAPP, 'Hello Okoa support,')}
+              />
+            ) : null}
+            {SUPPORT_WHATSAPP && PROVIDER_APP_URL ? <Divider inset={64} /> : null}
+            {PROVIDER_APP_URL ? (
+              <ListRow
+                icon="briefcase-outline"
+                title="Own a garage, tow truck or station?"
+                subtitle="Join Okoa as a partner"
+                onPress={() => Linking.openURL(PROVIDER_APP_URL)}
+              />
+            ) : null}
+          </Card>
+        </View>
+      ) : null}
 
       <Card padded={false}>
         <ListRow
