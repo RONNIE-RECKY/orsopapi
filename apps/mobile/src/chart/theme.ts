@@ -1,0 +1,16 @@
+export const colors = {
+  bg: "#0a0f1e",
+  panel: "#111a2e",
+  panel2: "#16213a",
+  border: "#22304f",
+  grid: "rgba(120, 140, 180, 0.08)",
+  text: "#e7ecf7",
+  muted: "#8794b0",
+  accent: "#5b8cff",
+  up: "#26c281",
+  down: "#f0435a",
+  cyan: "#3fb6ff",
+  pink: "#ff4f7b",
+  amber: "#f5b544",
+  violet: "#9b7bff",
+};
