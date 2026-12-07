@@ -1,0 +1,140 @@
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { Config } from './config';
+import type { AppContext } from './context';
+import { createDatabase, type Database } from './db/client';
+import { AppError } from './lib/errors';
+import { pgError } from './lib/pg';
+import { ExpoPushNotifier, type PushNotifier } from './lib/push';
+import { createSmsSender, type SmsSender } from './lib/sms';
+import { createStorage, type Storage } from './lib/storage';
+import { AdminService } from './modules/admin/service';
+import adminRoutes from './modules/admin/routes';
+import { AuthService } from './modules/auth/service';
+import authRoutes from './modules/auth/routes';
+import meRoutes from './modules/me/routes';
+import placeRoutes from './modules/places/routes';
+import { ProviderService } from './modules/providers/service';
+import providerRoutes from './modules/providers/routes';
+import { RequestService } from './modules/requests/service';
+import requestRoutes from './modules/requests/routes';
+import localUploadRoutes from './modules/uploads/routes';
+import { authPlugin } from './plugins/auth';
+import { RealtimeHub } from './realtime/hub';
+
+export interface Services {
+  auth: AuthService;
+  providers: ProviderService;
+  requests: RequestService;
+  admin: AdminService;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    ctx: AppContext;
+    services: Services;
+  }
+}
+
+export interface BuildOptions {
+  config: Config;
+  /** Overrides for tests. */
+  db?: Database;
+  storage?: Storage;
+  sms?: SmsSender;
+  push?: PushNotifier;
+  realtime?: RealtimeHub;
+}
+
+export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
+  const { config } = opts;
+  const app = Fastify({
+    logger:
+      config.env === 'development'
+        ? { level: config.logLevel, transport: { target: 'pino-pretty', options: { singleLine: true } } }
+        : { level: config.env === 'test' ? 'silent' : config.logLevel },
+    trustProxy: true,
+    bodyLimit: 1024 * 1024,
+  });
+
+  let pool: { end(): Promise<void> } | null = null;
+  let db = opts.db;
+  if (!db) {
+    const created = createDatabase(config.databaseUrl);
+    db = created.db;
+    pool = created.pool;
+  }
+
+  const ctx: AppContext = {
+    config,
+    db,
+    log: app.log,
+    storage: opts.storage ?? createStorage(config),
+    sms: opts.sms ?? createSmsSender(config, app.log),
+    push: opts.push ?? new ExpoPushNotifier(db, app.log, config.expoPushToken),
+    realtime: opts.realtime ?? new RealtimeHub(),
+  };
+  app.decorate('ctx', ctx);
+
+  await app.register(helmet, { crossOriginResourcePolicy: { policy: 'cross-origin' } });
+  await app.register(cors, {
+    origin: config.corsOrigins.length ? config.corsOrigins : !config.isProduction,
+    credentials: false,
+  });
+  if (config.rateLimitEnabled) {
+    await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
+  }
+  await app.register(authPlugin, { secret: config.jwtSecret, accessTtl: config.accessTokenTtl });
+
+  const auth = new AuthService(ctx, (payload) => app.jwt.sign(payload));
+  const services: Services = {
+    auth,
+    providers: new ProviderService(ctx),
+    requests: new RequestService(ctx),
+    admin: new AdminService(ctx, auth),
+  };
+  app.decorate('services', services);
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof AppError) {
+      return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, details: err.details } });
+    }
+    const pg = pgError(err);
+    if (pg?.code === '22P02') {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'Resource not found' } });
+    }
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) {
+      const code = status === 429 ? 'rate_limited' : status === 413 ? 'too_large' : 'bad_request';
+      return reply.code(status).send({ error: { code, message: (err as Error).message } });
+    }
+    req.log.error({ err }, 'unhandled error');
+    return reply.code(500).send({ error: { code: 'internal', message: 'Something went wrong on our side' } });
+  });
+
+  app.setNotFoundHandler((_req, reply) =>
+    reply.code(404).send({ error: { code: 'not_found', message: 'Route not found' } }),
+  );
+
+  app.get('/health', async () => {
+    await ctx.db.execute('select 1');
+    return { ok: true };
+  });
+
+  await app.register(authRoutes, { prefix: '/v1/auth' });
+  await app.register(meRoutes, { prefix: '/v1/me' });
+  await app.register(placeRoutes, { prefix: '/v1/places' });
+  await app.register(requestRoutes, { prefix: '/v1/requests' });
+  await app.register(providerRoutes, { prefix: '/v1/provider' });
+  await app.register(adminRoutes, { prefix: '/v1/admin' });
+  await app.register(localUploadRoutes, { prefix: '/uploads/local' });
+
+  app.addHook('onClose', async () => {
+    services.requests.dispatcher.stop();
+    await pool?.end();
+  });
+
+  return app;
+}
