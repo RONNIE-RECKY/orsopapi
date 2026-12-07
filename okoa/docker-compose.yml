@@ -1,0 +1,20 @@
+# Local infrastructure for development. The API, console and apps run on the host.
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: okoa
+      POSTGRES_PASSWORD: okoa
+      POSTGRES_DB: okoa
+    ports:
+      - '5432:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./services/api/docker/init-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U okoa']
+      interval: 5s
+      retries: 10
+
+volumes:
+  db-data:
