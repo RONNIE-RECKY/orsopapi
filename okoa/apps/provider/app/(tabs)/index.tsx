@@ -1,0 +1,351 @@
+import {
+  colors,
+  errorMessage,
+  Icon,
+  Map,
+  Notice,
+  radius,
+  Row,
+  SectionTitle,
+  shadow,
+  space,
+  Text,
+  useCurrentLocation,
+  useSocketEvent,
+  type MapMarker,
+} from '@okoa/mobile';
+import { formatMoney, PROVIDER_TYPE_CONFIG, type OfferDTO, type ProviderProfileDTO } from '@okoa/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  keys,
+  useAcceptOffer,
+  useDeclineOffer,
+  useJobs,
+  useOffers,
+  useProviderProfile,
+  useSetAvailability,
+  useStats,
+} from '@/api';
+import { JobCard } from '@/components/JobCard';
+import { OfferCard } from '@/components/OfferCard';
+import { currentPosition, getLocationAccess, requestLocationAccess, usePosition } from '@/location';
+
+export default function Home() {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const qc = useQueryClient();
+  const { data: provider } = useProviderProfile();
+  const online = provider?.isOnline ?? false;
+  const activeJobs = useJobs('active');
+  const activeJob = activeJobs.data?.[0] ?? null;
+  const offers = useOffers(online && !activeJob);
+  const accept = useAcceptOffer();
+  const decline = useDeclineOffer();
+  const here = useCurrentLocation();
+  const live = usePosition((s) => s.position);
+  const position = live ?? here.location;
+  const [error, setError] = useState<string | null>(null);
+
+  useSocketEvent('offer:new', (offer) => {
+    qc.setQueryData<OfferDTO[]>(keys.offers, (list = []) => [offer, ...list.filter((o) => o.id !== offer.id)]);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined);
+  });
+
+  useSocketEvent('offer:closed', ({ offerId }) => {
+    qc.setQueryData<OfferDTO[]>(keys.offers, (list = []) => list.filter((o) => o.id !== offerId));
+  });
+
+  useSocketEvent('request:updated', (job) => {
+    qc.setQueryData(keys.job(job.id), job);
+    void qc.invalidateQueries({ queryKey: ['jobs'] });
+  });
+
+  const dropOffer = useCallback(
+    (offerId: string) => qc.setQueryData<OfferDTO[]>(keys.offers, (list = []) => list.filter((o) => o.id !== offerId)),
+    [qc],
+  );
+
+  async function acceptOffer(offer: OfferDTO) {
+    setError(null);
+    try {
+      const job = await accept.mutateAsync(offer.id);
+      router.push(`/job/${job.id}`);
+    } catch (err) {
+      dropOffer(offer.id);
+      setError(errorMessage(err));
+    }
+  }
+
+  const markers = useMemo<MapMarker[]>(() => {
+    const list: MapMarker[] = [];
+    if (position) list.push({ id: 'me', coordinate: position, kind: 'provider', icon: 'navigate' });
+    for (const o of offers.data ?? []) {
+      list.push({ id: o.id, coordinate: o.request.pickup.location, kind: 'pickup' });
+    }
+    if (activeJob) list.push({ id: activeJob.id, coordinate: activeJob.pickup.location, kind: 'pickup' });
+    return list;
+  }, [position, offers.data, activeJob]);
+
+  if (!provider) return null;
+  const pending = (offers.data ?? []).filter((o) => o.status === 'pending');
+
+  return (
+    <View style={styles.root}>
+      <Map
+        style={{ height: Math.round(height * 0.34) + radius.xl }}
+        center={position}
+        markers={markers}
+        fitToMarkers={markers.length > 1}
+        showsUserLocation={false}
+        bottomInset={radius.xl}
+      />
+
+      <ScrollView
+        style={[styles.sheet, { marginTop: -radius.xl }]}
+        contentContainerStyle={{ padding: space.lg, gap: space.xl, paddingBottom: space.xxxl }}
+      >
+        {error ? <Notice tone="warning" title={error} /> : null}
+
+        {activeJob ? (
+          <View>
+            <SectionTitle>Current job</SectionTitle>
+            <JobCard job={activeJob} highlight />
+          </View>
+        ) : online ? (
+          pending.length ? (
+            <View style={{ gap: space.md }}>
+              {pending.map((offer) => (
+                <OfferCard
+                  key={offer.id}
+                  offer={offer}
+                  accepting={accept.isPending && accept.variables === offer.id}
+                  onAccept={() => void acceptOffer(offer)}
+                  onDecline={() => decline.mutate(offer.id)}
+                  onExpire={() => dropOffer(offer.id)}
+                />
+              ))}
+            </View>
+          ) : (
+            <Waiting provider={provider} />
+          )
+        ) : (
+          <Offline provider={provider} />
+        )}
+
+        {online ? <BackgroundHint /> : null}
+        <Today />
+      </ScrollView>
+
+      <View style={[styles.header, { top: insets.top + space.sm }]}>
+        <AvailabilityCard provider={provider} onError={setError} />
+      </View>
+    </View>
+  );
+}
+
+function AvailabilityCard({
+  provider,
+  onError,
+}: {
+  provider: ProviderProfileDTO;
+  onError: (message: string | null) => void;
+}) {
+  const availability = useSetAvailability();
+  const online = provider.isOnline;
+  const takesJobs = PROVIDER_TYPE_CONFIG[provider.type].dispatchable && provider.offersMobileService;
+
+  async function toggle(next: boolean) {
+    onError(null);
+    try {
+      if (!next) {
+        await availability.mutateAsync({ online: false });
+        return;
+      }
+      const access = await requestLocationAccess();
+      if (!access.foreground) {
+        onError('Turn on location access so we can send you jobs nearby.');
+        return;
+      }
+      const location = (await currentPosition()) ?? undefined;
+      await availability.mutateAsync({ online: true, location });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    } catch (err) {
+      onError(errorMessage(err));
+    }
+  }
+
+  return (
+    <View style={styles.headerCard}>
+      <View style={[styles.dot, { backgroundColor: online ? colors.success : colors.subtle }]} />
+      <View style={{ flex: 1 }}>
+        <Text variant="heading">{online ? 'You’re online' : 'You’re offline'}</Text>
+        <Text variant="caption" color={colors.muted} numberOfLines={1}>
+          {takesJobs
+            ? online
+              ? `Receiving jobs within ${provider.serviceRadiusKm} km`
+              : 'Go online to receive jobs'
+            : 'Drivers find you in the directory'}
+        </Text>
+      </View>
+      {availability.isPending ? (
+        <ActivityIndicator color={colors.brand} />
+      ) : takesJobs ? (
+        <Switch
+          value={online}
+          onValueChange={(v) => void toggle(v)}
+          trackColor={{ true: colors.success, false: colors.lineStrong }}
+          thumbColor="#fff"
+          accessibilityLabel={online ? 'Go offline' : 'Go online'}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function Waiting({ provider }: { provider: ProviderProfileDTO }) {
+  return (
+    <View style={styles.state}>
+      <View style={styles.pulse}>
+        <Icon name="radio" size={28} color={colors.success} />
+      </View>
+      <Text variant="heading" align="center">
+        Looking for jobs near you
+      </Text>
+      <Text color={colors.muted} align="center">
+        Keep the app open or in the background. New jobs ring your phone and must be accepted within a minute.
+      </Text>
+      <Text variant="caption" color={colors.subtle} align="center">
+        {PROVIDER_TYPE_CONFIG[provider.type].plural} within {provider.serviceRadiusKm} km get offers first-come, nearest
+        first.
+      </Text>
+    </View>
+  );
+}
+
+function Offline({ provider }: { provider: ProviderProfileDTO }) {
+  const takesJobs = PROVIDER_TYPE_CONFIG[provider.type].dispatchable && provider.offersMobileService;
+  return (
+    <View style={styles.state}>
+      <View style={[styles.pulse, { backgroundColor: colors.canvas }]}>
+        <Icon name="moon" size={26} color={colors.muted} />
+      </View>
+      <Text variant="heading" align="center">
+        {takesJobs ? 'You’re not receiving jobs' : 'Your business is listed'}
+      </Text>
+      <Text color={colors.muted} align="center">
+        {takesJobs
+          ? 'Switch on when you are ready to take breakdown, tow or fuel jobs nearby.'
+          : 'Drivers nearby can see your business, call you and get directions.'}
+      </Text>
+    </View>
+  );
+}
+
+/** Background location keeps offers coming when the app is not on screen. */
+function BackgroundHint() {
+  const [needed, setNeeded] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    void getLocationAccess().then((a) => setNeeded(a.foreground && !a.background));
+  }, []);
+  if (!needed) return null;
+  return (
+    <Notice
+      tone="warning"
+      title="Allow location “All the time”"
+      body="Otherwise you stop receiving jobs when the app is closed. Change it in Settings › Location."
+    />
+  );
+}
+
+function Today() {
+  const { data } = useStats();
+  if (!data) return null;
+  const tiles: { label: string; value: string }[] = [
+    { label: 'Earned today', value: formatMoney(data.earningsToday, data.currency) },
+    { label: 'Jobs today', value: String(data.jobsToday) },
+    { label: 'Rating', value: data.ratingCount ? data.ratingAvg.toFixed(1) : '–' },
+    {
+      label: 'Acceptance',
+      value: data.acceptanceRate === null ? '–' : `${Math.round(data.acceptanceRate * 100)}%`,
+    },
+  ];
+  return (
+    <View>
+      <SectionTitle>Today</SectionTitle>
+      <View style={styles.tiles}>
+        {tiles.map((t) => (
+          <View key={t.label} style={styles.tile}>
+            <Text variant="caption" color={colors.muted}>
+              {t.label}
+            </Text>
+            <Text variant="title">{t.value}</Text>
+          </View>
+        ))}
+      </View>
+      <Row justify="space-between" style={styles.week}>
+        <Text color={colors.muted}>This week</Text>
+        <Text variant="bodyStrong">{formatMoney(data.earningsWeek, data.currency)}</Text>
+      </Row>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.canvas },
+  header: { position: 'absolute', left: space.lg, right: space.lg },
+  headerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    ...shadow.raised,
+  },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  sheet: {
+    flex: 1,
+    backgroundColor: colors.canvas,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+  },
+  state: {
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.xl,
+    paddingHorizontal: space.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+  },
+  pulse: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.successSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: space.xs,
+  },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  tile: {
+    width: '48.5%',
+    flexGrow: 1,
+    gap: space.xs,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+  },
+  week: {
+    marginTop: space.sm,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+  },
+});
