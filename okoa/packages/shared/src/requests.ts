@@ -32,13 +32,7 @@ export const REQUEST_STATUSES = [
 ] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
-export const ACTIVE_REQUEST_STATUSES: RequestStatus[] = [
-  'searching',
-  'accepted',
-  'en_route',
-  'arrived',
-  'in_progress',
-];
+export const ACTIVE_REQUEST_STATUSES: RequestStatus[] = ['searching', 'accepted', 'en_route', 'arrived', 'in_progress'];
 
 /** Statuses in which a provider is committed to a job and cannot take another. */
 export const ASSIGNED_REQUEST_STATUSES: RequestStatus[] = ['accepted', 'en_route', 'arrived', 'in_progress'];
@@ -145,6 +139,30 @@ export function customerStatusLabel(status: RequestStatus, service: ServiceKind)
       return 'Cancelled';
     case 'expired':
       return 'No one was available';
+  }
+}
+
+/** Status wording from the provider's side of the job. */
+export function providerStatusLabel(status: RequestStatus, service: ServiceKind): string {
+  switch (status) {
+    case 'searching':
+      return 'Waiting for a provider';
+    case 'accepted':
+      return 'Head to the customer';
+    case 'en_route':
+      return 'On the way to the customer';
+    case 'arrived':
+      return 'With the customer';
+    case 'in_progress':
+      if (service === 'tow') return 'Towing to drop-off';
+      if (service === 'fuel') return 'Refuelling';
+      return 'Job in progress';
+    case 'completed':
+      return 'Completed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'expired':
+      return 'Expired';
   }
 }
 

@@ -71,7 +71,12 @@ const requestBase = {
 
 export const createRequestSchema = z.discriminatedUnion('service', [
   z.object({ service: z.literal('mechanic'), issue: z.enum(ISSUE_TYPES), ...requestBase }),
-  z.object({ service: z.literal('tow'), issue: z.enum(ISSUE_TYPES).nullish(), dropoff: placeInputSchema, ...requestBase }),
+  z.object({
+    service: z.literal('tow'),
+    issue: z.enum(ISSUE_TYPES).nullish(),
+    dropoff: placeInputSchema,
+    ...requestBase,
+  }),
   z.object({
     service: z.literal('fuel'),
     fuel: z.object({ fuelType: z.enum(FUEL_TYPES), litres: z.number().int().min(5).max(60) }),

@@ -4,7 +4,10 @@ import {
   canProviderAdvance,
   canProviderCancel,
   nextProviderStatus,
+  providerActionLabel,
+  providerStatusLabel,
   providerTypesForRequest,
+  REQUEST_STATUSES,
 } from '../src/requests';
 
 describe('request lifecycle', () => {
@@ -40,5 +43,18 @@ describe('providerTypesForRequest', () => {
   it('routes tows and fuel to a single provider type', () => {
     expect(providerTypesForRequest('tow')).toEqual(['tow_operator']);
     expect(providerTypesForRequest('fuel')).toEqual(['fuel_station']);
+  });
+});
+
+describe('provider wording', () => {
+  it('offers an action for every step the provider drives', () => {
+    for (const status of REQUEST_STATUSES) {
+      expect(providerActionLabel(status, 'mechanic') !== null).toBe(nextProviderStatus(status) !== null);
+    }
+  });
+
+  it('describes tows in towing terms', () => {
+    expect(providerStatusLabel('in_progress', 'tow')).toBe('Towing to drop-off');
+    expect(providerActionLabel('arrived', 'tow')).toBe('Start towing');
   });
 });

@@ -2,14 +2,7 @@ import type { DocumentStatus, DocumentType, UploadMimeType } from './documents';
 import type { LatLng } from './geo';
 import type { Estimate } from './pricing';
 import type { ProviderStatus, ProviderType } from './providers';
-import type {
-  FuelType,
-  IssueType,
-  OfferStatus,
-  RequestStatus,
-  ServiceKind,
-  VehicleClass,
-} from './requests';
+import type { FuelType, IssueType, OfferStatus, RequestStatus, ServiceKind, VehicleClass } from './requests';
 
 export interface AuthTokens {
   accessToken: string;

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { DEFAULT_CENTER } from '../hooks/useLocation';
 import { colors, shadow } from '../theme';
@@ -20,7 +20,12 @@ export function MarkerPin({ marker }: { marker: Pick<MapMarker, 'kind' | 'icon'>
  * Browser preview only. Native maps are not available on web, so markers are
  * projected onto a schematic street grid to keep layouts reviewable.
  */
-export function Map({ center, markers = [], pickMode, bottomInset = 0, style }: MapProps) {
+export function Map({ center, markers = [], pickMode, onCenterChange, bottomInset = 0, style }: MapProps) {
+  // The schematic map cannot be panned, so the pin always sits on the given centre.
+  useEffect(() => {
+    if (pickMode) onCenterChange?.(center ?? DEFAULT_CENTER);
+  }, [pickMode, center?.lat, center?.lng]);
+
   const projected = useMemo(() => {
     const points = [...markers.map((m) => m.coordinate), center ?? DEFAULT_CENTER];
     const lats = points.map((p) => p.lat);

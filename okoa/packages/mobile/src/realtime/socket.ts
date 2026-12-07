@@ -35,6 +35,18 @@ function disconnect() {
   useSocketStore.setState({ socket: null, token: null });
 }
 
+/**
+ * Opens a fresh connection with the same token. The server works out which
+ * rooms to join during the handshake, so call this after something it relies on
+ * changes, such as a business profile being created.
+ */
+export function reconnectRealtime() {
+  const { token } = useSocketStore.getState();
+  if (!token) return;
+  disconnect();
+  connect(token);
+}
+
 /** Keeps a single socket open while signed in, reconnecting when the access token rotates. */
 export function useRealtimeConnection() {
   const token = useAuth((s) => s.accessToken);
