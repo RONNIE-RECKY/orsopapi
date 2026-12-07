@@ -61,6 +61,11 @@ export class SimulatedProvider implements MarketDataProvider {
     }
   }
 
+  async range(entry: CatalogEntry, tf: Timeframe, from: number, to: number): Promise<Candle[]> {
+    const sec = timeframeSeconds(tf);
+    return simulateCandles({ symbol: `${entry.symbol}:${tf}:range`, ...entry.sim, barSeconds: sec }, from, to);
+  }
+
   async history(entry: CatalogEntry, tf: Timeframe, limit: number): Promise<Candle[]> {
     const sec = timeframeSeconds(tf);
     if (sec >= 14400) {
@@ -81,7 +86,7 @@ export class SimulatedProvider implements MarketDataProvider {
     const s = this.ensure(entry);
     s.listeners.add(onTick);
     if (!s.timer) {
-      const tickVol = entry.sim.annualVol * Math.sqrt(1 / (365 * 86400));
+      const tickVol = entry.sim.annualVol * Math.sqrt(0.25 / (365 * 86400));
       s.timer = setInterval(() => {
         this.extend(entry, s);
         const bar = s.base[s.base.length - 1]!;
@@ -93,8 +98,9 @@ export class SimulatedProvider implements MarketDataProvider {
           bar.low = Math.min(bar.low, price);
           bar.close = price;
         }
-        for (const l of s.listeners) l({ symbol: entry.symbol, time: t, price });
-      }, 1000);
+        const ms = Date.now();
+        for (const l of s.listeners) l({ symbol: entry.symbol, time: t, price, ms });
+      }, 250);
       s.timer.unref?.();
     }
     return () => {

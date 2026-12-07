@@ -1,6 +1,7 @@
 import type { Candle, Timeframe } from "@orso/core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useServices } from "../api/services";
+import { ApiError } from "../api/client";
+import { refreshAccount, useServices } from "../api/services";
 import { haptic } from "../api/notify";
 import { uid, useStore } from "./store";
 
@@ -12,7 +13,7 @@ const STAGE_TEXT = {
 } as const;
 
 /** Sends chat turns to Quant with the bars currently on screen (live or replay). */
-export function useQuant(symbol: string, timeframe: Timeframe, candles: Candle[]) {
+export function useQuant(symbol: string, timeframe: Timeframe, candles: Candle[], mode: "live" | "replay" = "live") {
   const { api } = useServices();
   const model = useStore((s) => s.settings.model);
   const pushChat = useStore((s) => s.pushChat);
@@ -49,7 +50,7 @@ export function useQuant(symbol: string, timeframe: Timeframe, candles: Candle[]
       abort.current = new AbortController();
       try {
         await api.quant(
-          { symbol, timeframe, model, messages: [...history, { role: "user", content: question }], candles: bars },
+          { symbol, timeframe, model, mode, messages: [...history, { role: "user", content: question }], candles: bars },
           (e) => {
             switch (e.type) {
               case "status":
@@ -75,14 +76,15 @@ export function useQuant(symbol: string, timeframe: Timeframe, candles: Candle[]
         );
       } catch (e) {
         if ((e as Error).name !== "AbortError") {
-          patchChat(symbol, replyId, { error: (e as Error).message || "Couldn't reach Quant." });
+          patchChat(symbol, replyId, { error: (e as Error).message || "Couldn't reach Quant.", upgrade: e instanceof ApiError && e.upgrade });
         }
       } finally {
+        refreshAccount();
         patchChat(symbol, replyId, { pending: false, status: undefined });
         setBusy(false);
       }
     },
-    [api, busy, symbol, timeframe, model, pushChat, patchChat, addDrawing],
+    [api, busy, symbol, timeframe, model, mode, pushChat, patchChat, addDrawing],
   );
 
   const stop = useCallback(() => abort.current?.abort(), []);

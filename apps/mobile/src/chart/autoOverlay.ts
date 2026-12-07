@@ -1,17 +1,18 @@
-import { latestSessions, type ChartAnnotations, type MarketStructure } from "@orso/core";
+import { latestSessions, type ChartAnnotations, type MarketStructure, type VolumeProfile } from "@orso/core";
 
 export interface OverlayToggles {
   sessions: boolean;
   liquidity: boolean;
   fvg: boolean;
   structure: boolean;
+  volumeProfile: boolean;
 }
 
 /**
  * Turn the locally computed market structure into chart annotations, so the
  * "auto" overlays and the AI drawings share one renderer.
  */
-export function structureToAnnotations(s: MarketStructure, toggles: OverlayToggles): ChartAnnotations {
+export function structureToAnnotations(s: MarketStructure, toggles: OverlayToggles, vp?: VolumeProfile | null): ChartAnnotations {
   const a: ChartAnnotations = {
     title: "Auto structure",
     bias: s.trend,
@@ -60,6 +61,14 @@ export function structureToAnnotations(s: MarketStructure, toggles: OverlayToggl
         kind: g.direction === "bullish" ? "bullish_fvg" : "bearish_fvg",
       });
     }
+  }
+
+  if (toggles.volumeProfile && vp) {
+    a.levels.push(
+      { price: vp.poc, label: "POC", kind: "poc", from_time: null },
+      { price: vp.vah, label: "VAH", kind: "value_area_high", from_time: null },
+      { price: vp.val, label: "VAL", kind: "value_area_low", from_time: null },
+    );
   }
 
   if (toggles.structure) {

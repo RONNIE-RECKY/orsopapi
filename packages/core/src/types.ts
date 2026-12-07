@@ -27,4 +27,8 @@ export interface Tick {
   symbol: string;
   time: UnixSeconds;
   price: number;
+  /** Exchange/provider timestamp in milliseconds, when known (used for latency display). */
+  ms?: number;
+  bid?: number;
+  ask?: number;
 }

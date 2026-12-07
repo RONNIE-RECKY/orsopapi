@@ -18,6 +18,8 @@ const PATHS: Record<string, string> = {
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
   star: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z",
   chevron: "M6 9l6 6 6-6",
+  news: "M5 4h11v16H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM16 8h4v10a2 2 0 0 1-4 0M8 8h5M8 12h5M8 16h3",
+  lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
   edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
 };
 

@@ -44,9 +44,9 @@ describe("auto overlay", () => {
   it("converts structure into schema-valid annotations honoring toggles", () => {
     const c = simulateCandles({ symbol: "BTCUSD", basePrice: 90000, annualVol: 0.6, barSeconds: 900 }, 1_764_000_000, 1_764_000_000 + 900 * 300);
     const s = analyzeStructure(c, { barSeconds: 900 });
-    const none = structureToAnnotations(s, { sessions: false, liquidity: false, fvg: false, structure: false });
+    const none = structureToAnnotations(s, { sessions: false, liquidity: false, fvg: false, structure: false, volumeProfile: false });
     expect(none.levels.length + none.zones.length + none.markers.length).toBe(0);
-    const all = structureToAnnotations(s, { sessions: true, liquidity: true, fvg: true, structure: true });
+    const all = structureToAnnotations(s, { sessions: true, liquidity: true, fvg: true, structure: true, volumeProfile: true });
     expect(all.levels.some((l) => l.kind === "session_high")).toBe(true);
     expect(all.levels.filter((l) => l.kind.endsWith("liquidity")).length).toBeLessThanOrEqual(4);
     for (const z of all.zones) expect(z.top).toBeGreaterThan(z.bottom);

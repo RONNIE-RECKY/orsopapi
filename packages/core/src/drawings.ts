@@ -16,6 +16,9 @@ export const LevelKind = z.enum([
   "entry",
   "stop",
   "target",
+  "poc",
+  "value_area_high",
+  "value_area_low",
   "other",
 ]);
 

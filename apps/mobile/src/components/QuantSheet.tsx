@@ -101,7 +101,14 @@ export function QuantSheet(p: QuantSheetProps) {
                     {m.text && <RichText text={m.text} />}
                     {plan && <TradePlanCard plan={plan} precision={p.precision} onUse={() => p.onUsePlan(plan)} />}
                     {m.groupId && !plan && <div className="drew">Drawn on chart</div>}
-                    {m.error && <div className="error">{m.error}</div>}
+                    {m.error && (
+                      <div className="error">
+                        {m.error}
+                        {m.upgrade && (
+                          <button className="btn primary small upgrade-btn" onClick={() => useStore.getState().setTab("plans")}>See packages</button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

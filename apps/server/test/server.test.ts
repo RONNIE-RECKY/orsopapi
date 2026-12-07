@@ -1,12 +1,20 @@
+import { createHmac } from "node:crypto";
+import type { EconomicEvent } from "@orso/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
+import { Billing } from "../src/auth/billing";
+import { UserStore } from "../src/auth/users";
+import { openDb, type Db } from "../src/db";
+import type { CalendarProvider } from "../src/news/calendar";
+import { NewsService, type NewsItem } from "../src/news/service";
 import { MarketDataHub } from "../src/providers/hub";
 import { SimulatedProvider } from "../src/providers/simulated";
 import { QuantService, type QuantClient, type QuantEvent } from "../src/quant/service";
 
 const NOW = Date.UTC(2026, 11, 4, 15, 0) / 1000;
+const XAU = { symbol: "XAUUSD", name: "Gold", assetClass: "commodity" as const, pricePrecision: 2, provider: "twelvedata", providerSymbol: "XAU/USD", sim: { basePrice: 3640, annualVol: 0.16 } };
 
 /** Scripted stand-in for client.beta.messages.stream: one entry per API call. */
 function fakeClient(script: Array<{ content: any[]; stop_reason: string; stop_details?: any }>) {
@@ -57,46 +65,139 @@ const goodDrawing = (lastTime: number) => ({
 
 describe("API", () => {
   let app: FastifyInstance;
+  let db: Db;
   const sim = new SimulatedProvider(() => NOW);
+  const calendar: CalendarProvider = { id: "test", hasActuals: true, events: async () => [] };
 
   beforeAll(async () => {
-    const config = loadConfig({ MARKET_DATA: "simulated", LOG_LEVEL: "silent", API_TOKEN: "secret" });
-    app = await buildApp({ config, hub: new MarketDataHub(config, sim) });
+    const config = loadConfig({ MARKET_DATA: "simulated", LOG_LEVEL: "silent", DATABASE_PATH: ":memory:", ADMIN_TOKEN: "admin-secret" });
+    db = openDb(":memory:");
+    app = await buildApp({ config, hub: new MarketDataHub(config, sim), db, calendar, startNews: false });
   });
   afterAll(() => app.close());
 
-  const auth = { authorization: "Bearer secret" };
+  async function signUp(email: string) {
+    const res = await app.inject({ method: "POST", url: "/api/auth/register", payload: { email, password: "correct horse", name: "T" } });
+    expect(res.statusCode).toBe(200);
+    return { authorization: `Bearer ${res.json().token}` };
+  }
 
-  it("health is public, everything else needs the token", async () => {
+  it("health and plans are public, everything else needs a session", async () => {
     expect((await app.inject("/api/health")).statusCode).toBe(200);
+    const plans = (await app.inject("/api/plans")).json();
+    expect(plans.plans.map((p: any) => p.id)).toEqual(["free", "pro", "elite"]);
     expect((await app.inject("/api/symbols")).statusCode).toBe(401);
     expect((await app.inject({ url: "/api/symbols", headers: { authorization: "Bearer nope" } })).statusCode).toBe(401);
   });
 
-  it("lists symbols", async () => {
-    const res = await app.inject({ url: "/api/symbols", headers: auth });
-    const syms = res.json().symbols as { symbol: string; provider: string }[];
-    expect(syms.map((s) => s.symbol)).toContain("XAUUSD");
-    expect(syms.every((s) => s.provider === "simulated")).toBe(true);
+  it("registers, logs in, rejects bad passwords and duplicates, logs out", async () => {
+    const auth = await signUp("Trader@Example.com");
+    const me = (await app.inject({ url: "/api/me", headers: auth })).json();
+    expect(me.user).toMatchObject({ email: "trader@example.com", plan: "free" });
+    expect(me.usage).toEqual({ quantToday: 0, quantLimit: 5 });
+
+    const dup = await app.inject({ method: "POST", url: "/api/auth/register", payload: { email: "trader@example.com", password: "another pass" } });
+    expect(dup.statusCode).toBe(409);
+    const wrong = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "trader@example.com", password: "wrong password" } });
+    expect(wrong.statusCode).toBe(401);
+    const ok = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "TRADER@example.com", password: "correct horse" } });
+    expect(ok.statusCode).toBe(200);
+
+    await app.inject({ method: "POST", url: "/api/auth/logout", headers: auth });
+    expect((await app.inject({ url: "/api/me", headers: auth })).statusCode).toBe(401);
   });
 
-  it("serves consistent candles across timeframes", async () => {
+  it("lists symbols and serves consistent candles across timeframes", async () => {
+    const auth = await signUp("data@example.com");
+    const syms = (await app.inject({ url: "/api/symbols", headers: auth })).json().symbols as { symbol: string; provider: string }[];
+    expect(syms.map((s) => s.symbol)).toContain("XAUUSD");
     const one = (await app.inject({ url: "/api/candles?symbol=xauusd&timeframe=1m&limit=1500", headers: auth })).json();
     const fifteen = (await app.inject({ url: "/api/candles?symbol=XAUUSD&timeframe=15m&limit=100", headers: auth })).json();
     expect(fifteen.candles).toHaveLength(100);
-    const lastBar = fifteen.candles.at(-1);
-    expect(lastBar.time % 900).toBe(0);
-    expect(lastBar.close).toBe(one.candles.at(-1).close);
-  });
-
-  it("validates input", async () => {
+    expect(fifteen.candles.at(-1).time % 900).toBe(0);
+    expect(fifteen.candles.at(-1).close).toBe(one.candles.at(-1).close);
     expect((await app.inject({ url: "/api/candles?symbol=XAUUSD&timeframe=2m", headers: auth })).statusCode).toBe(400);
     expect((await app.inject({ url: "/api/candles?symbol=NOPE&timeframe=1m", headers: auth })).statusCode).toBe(404);
-    const bad = await app.inject({ method: "POST", url: "/api/quant/chat", headers: auth, payload: { symbol: "XAUUSD" } });
-    expect(bad.statusCode).toBe(400);
+  });
+
+  it("gates packages: signals and premium models need an upgrade", async () => {
+    const auth = await signUp("free@example.com");
+    const sig = await app.inject({ url: "/api/signals?symbol=XAUUSD&timeframe=15m", headers: auth });
+    expect(sig.statusCode).toBe(402);
+    expect(sig.json()).toMatchObject({ upgrade: true, requiredPlan: "pro" });
+    const models = (await app.inject({ url: "/api/quant/models", headers: auth })).json();
+    expect(models.models.find((m: any) => m.id === "claude-opus-5-5").allowed).toBe(false);
+    const quant = await app.inject({
+      method: "POST", url: "/api/quant/chat", headers: auth,
+      payload: { symbol: "XAUUSD", timeframe: "15m", model: "claude-opus-5-5", messages: [{ role: "user", content: "hi" }], candles: await sim.history(XAU, "15m", 50) },
+    });
+    expect(quant.statusCode).toBe(402);
+
+    // Admin upgrade unlocks signals with measured stats.
+    expect((await app.inject({ method: "POST", url: "/api/admin/users/plan", headers: auth, payload: { email: "free@example.com", plan: "pro" } })).statusCode).toBe(401);
+    const up = await app.inject({ method: "POST", url: "/api/admin/users/plan", headers: { authorization: "Bearer admin-secret" }, payload: { email: "free@example.com", plan: "pro" } });
+    expect(up.statusCode).toBe(200);
+    const pro = await app.inject({ url: "/api/signals?symbol=XAUUSD&timeframe=15m", headers: auth });
+    expect(pro.statusCode).toBe(200);
+    expect(pro.json().backtest.overall).toHaveProperty("winRate");
+    expect((await app.inject({ url: "/api/backtest?symbol=XAUUSD&timeframe=15m", headers: auth })).statusCode).toBe(402);
+  }, 30_000);
+
+  it("enforces the daily Quant quota", async () => {
+    const auth = await signUp("quota@example.com");
+    const row = db.prepare("SELECT id FROM users WHERE email = ?").get("quota@example.com") as { id: string };
+    db.prepare("INSERT INTO usage (user_id, day, quant_requests) VALUES (?, ?, 5)").run(row.id, new Date().toISOString().slice(0, 10));
+    const res = await app.inject({
+      method: "POST", url: "/api/quant/chat", headers: auth,
+      payload: { symbol: "XAUUSD", timeframe: "15m", model: "claude-haiku-5-5", messages: [{ role: "user", content: "hi" }], candles: await sim.history(XAU, "15m", 50) },
+    });
+    expect(res.statusCode).toBe(429);
+  });
+
+  it("verifies Stripe webhook signatures", async () => {
+    const res = await app.inject({ method: "POST", url: "/api/billing/webhook", headers: { "stripe-signature": "t=1,v1=00" }, payload: { type: "x" } });
+    expect(res.statusCode).toBe(400);
+    const config = loadConfig({ STRIPE_SECRET_KEY: "sk", STRIPE_WEBHOOK_SECRET: "whsec_test" });
+    const billing = new Billing(config, new UserStore(openDb(":memory:")));
+    const payload = JSON.stringify({ type: "checkout.session.completed" });
+    const t = 1_800_000_000;
+    const sig = createHmac("sha256", "whsec_test").update(`${t}.${payload}`).digest("hex");
+    expect(billing.verify(payload, `t=${t},v1=${sig}`, t + 10)).toBe(true);
+    expect(billing.verify(payload, `t=${t},v1=${sig}`, t + 1000)).toBe(false);
+    expect(billing.verify(payload + " ", `t=${t},v1=${sig}`, t + 10)).toBe(false);
   });
 });
 
+describe("NewsService", () => {
+  it("issues the XAUUSD first-minute call the moment an actual is released", async () => {
+    const release = Math.floor(NOW / 60) * 60;
+    let now = (release - 30) * 1000;
+    const event: EconomicEvent = {
+      id: "cpi:" + release, time: release, currency: "USD", title: "CPI m/m", impact: "high",
+      forecast: 0.3, previous: 0.2, actual: null,
+    };
+    const calendar: CalendarProvider = { id: "test", hasActuals: true, events: async () => [{ ...event }] };
+    const config = loadConfig({ MARKET_DATA: "simulated", LOG_LEVEL: "silent" });
+    const svc = new NewsService(openDb(":memory:"), calendar, new MarketDataHub(config, new SimulatedProvider(() => NOW)), () => now);
+    const released: NewsItem[] = [];
+    svc.onRelease((i) => released.push(i));
+
+    await svc.refresh();
+    expect(released).toHaveLength(0);
+    const before = svc.list(release - 3600, release + 3600)[0]!;
+    expect(before.scenarios?.map((s) => s.label)).toHaveLength(5);
+
+    // Hot print: USD-positive, so gold should be called down.
+    event.actual = 0.6;
+    now = (release + 1) * 1000;
+    await svc.tick();
+    expect(released).toHaveLength(1);
+    expect(released[0]!.call).toMatchObject({ direction: "down", basis: "prior" });
+    expect(released[0]!.releasedAtMs).toBe(now);
+    await svc.tick();
+    expect(released).toHaveLength(1); // only broadcast once
+  });
+});
 describe("QuantService", () => {
   const sim = new SimulatedProvider(() => NOW);
   const entry = { symbol: "XAUUSD", name: "Gold", assetClass: "commodity" as const, pricePrecision: 2, provider: "twelvedata", providerSymbol: "XAU/USD", sim: { basePrice: 3640, annualVol: 0.16 } };

@@ -29,6 +29,22 @@ export class BinanceProvider implements MarketDataProvider {
     }));
   }
 
+  async range(entry: CatalogEntry, tf: Timeframe, from: number, to: number): Promise<Candle[]> {
+    const out: Candle[] = [];
+    let start = from * 1000;
+    while (start <= to * 1000) {
+      const url = `${REST}?symbol=${entry.providerSymbol}&interval=${tf}&startTime=${start}&endTime=${to * 1000}&limit=1000`;
+      const res = await this.fetchImpl(url, { signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) throw new Error(`binance klines ${res.status}`);
+      const rows = (await res.json()) as Kline[];
+      if (rows.length === 0) break;
+      for (const k of rows) out.push({ time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] });
+      start = rows[rows.length - 1]![0] + 1;
+      if (rows.length < 1000) break;
+    }
+    return out;
+  }
+
   subscribe(entry: CatalogEntry, onTick: (tick: Tick) => void): () => void {
     let closed = false;
     let ws: WebSocket | undefined;
@@ -42,10 +58,10 @@ export class BinanceProvider implements MarketDataProvider {
         try {
           const m = JSON.parse(raw.toString()) as { p: string; q: string; T: number };
           const now = Date.now();
-          // Throttle to ~4 updates/sec per symbol; the client only needs the latest price.
-          if (now - lastEmit < 250) return;
+          // Up to 10 updates/sec per symbol: well under a second behind, without flooding phones.
+          if (now - lastEmit < 100) return;
           lastEmit = now;
-          onTick({ symbol: entry.symbol, time: Math.floor(m.T / 1000), price: Number(m.p) });
+          onTick({ symbol: entry.symbol, time: Math.floor(m.T / 1000), price: Number(m.p), ms: m.T });
         } catch {
           /* ignore malformed frames */
         }

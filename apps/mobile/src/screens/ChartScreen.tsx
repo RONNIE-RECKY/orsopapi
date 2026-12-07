@@ -1,7 +1,9 @@
-import { analyzeStructure, TIMEFRAMES, type TradePlan } from "@orso/core";
+import { analyzeStructure, TIMEFRAMES, volumeProfile, type TradePlan } from "@orso/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMarketData } from "../api/useMarketData";
 import { useConnected, useSymbolInfo } from "../api/services";
+import { LiveBadge } from "../components/LiveBadge";
+import { SignalPill } from "../components/SignalPill";
 import type { AnnotationGroup } from "../chart/annotationLayer";
 import { structureToAnnotations } from "../chart/autoOverlay";
 import { ChartView } from "../chart/ChartView";
@@ -22,6 +24,7 @@ const OVERLAY_LABELS: Record<keyof OverlayToggles, string> = {
   liquidity: "Liquidity",
   fvg: "Fair value gaps",
   structure: "BOS / CHoCH",
+  volumeProfile: "Volume profile (POC / VA)",
 };
 const INDICATOR_LABELS: Record<keyof IndicatorToggles, string> = {
   volume: "Volume",
@@ -59,7 +62,7 @@ export function ChartScreen({ quantMode }: { quantMode: boolean }) {
   const [layersOpen, setLayersOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const fmt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision });
-  const quant = useQuant(symbol, timeframe, candles);
+  const quant = useQuant(symbol, timeframe, candles, inReplay ? "replay" : "live");
 
   // When Quant finishes drawing, collapse the chat so the trader sees the chart.
   const drawCount = drawings?.length ?? 0;
@@ -78,7 +81,9 @@ export function ChartScreen({ quantMode }: { quantMode: boolean }) {
   const autoGroup = useMemo<AnnotationGroup | null>(() => {
     if (candles.length < 30 || !Object.values(overlays).some(Boolean)) return null;
     const s = analyzeStructure(candles, { barSeconds: live.barSeconds });
-    return { id: "auto", source: "auto", annotations: structureToAnnotations(s, overlays) };
+    // Profile of the visible session window (last ~200 bars), like a fixed-range VP.
+    const vp = overlays.volumeProfile ? volumeProfile(candles.slice(-200), 40) : null;
+    return { id: "auto", source: "auto", annotations: structureToAnnotations(s, overlays, vp), profile: vp };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [barCount, lastBarTime, overlays, live.barSeconds, symbol, timeframe, inReplay]);
 
@@ -127,6 +132,7 @@ export function ChartScreen({ quantMode }: { quantMode: boolean }) {
             </small>
           </span>
         </button>
+        <LiveBadge simulated={info?.provider === "simulated"} />
         <div className="price-box">
           <b>{last ? last.close.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision }) : "—"}</b>
           <small className={change >= 0 ? "pos" : "neg"}>{change >= 0 ? "+" : ""}{change.toFixed(2)}%</small>
@@ -190,6 +196,7 @@ export function ChartScreen({ quantMode }: { quantMode: boolean }) {
             <button className="btn ghost small" onClick={() => setTab("menu")}>Check server settings</button>
           </div>
         )}
+        {!inReplay && !latestAnalysis && <SignalPill symbol={symbol} timeframe={timeframe} precision={precision} barTime={lastBarTime} />}
         {latestAnalysis && !showSheet && (
           <div className={`analysis-card ${cardOpen ? "open" : ""}`}>
             <div className="analysis-row">

@@ -2,6 +2,7 @@ import type { Candle, Tick, Timeframe } from "@orso/core";
 import type { Config } from "../config";
 import { CATALOG, findSymbol, type CatalogEntry } from "../symbols";
 import { BinanceProvider } from "./binance";
+import { OandaProvider } from "./oanda";
 import { SimulatedProvider } from "./simulated";
 import { TwelveDataProvider } from "./twelvedata";
 import type { MarketDataProvider } from "./types";
@@ -22,19 +23,42 @@ export class MarketDataHub {
   private readonly cache = new Map<string, { at: number; data: Candle[] }>();
   readonly simulated: SimulatedProvider;
 
-  constructor(private readonly config: Pick<Config, "MARKET_DATA" | "TWELVEDATA_API_KEY">, simulated?: SimulatedProvider) {
+  constructor(
+    private readonly config: Pick<Config, "MARKET_DATA" | "TWELVEDATA_API_KEY" | "OANDA_API_TOKEN" | "OANDA_ACCOUNT_ID" | "OANDA_ENV">,
+    simulated?: SimulatedProvider,
+  ) {
     this.simulated = simulated ?? new SimulatedProvider();
     if (config.MARKET_DATA === "live") {
       this.providers.set("binance", new BinanceProvider());
+      if (config.OANDA_API_TOKEN && config.OANDA_ACCOUNT_ID) {
+        this.providers.set("oanda", new OandaProvider(config.OANDA_API_TOKEN, config.OANDA_ACCOUNT_ID, config.OANDA_ENV));
+      }
       if (config.TWELVEDATA_API_KEY) {
         this.providers.set("twelvedata", new TwelveDataProvider(config.TWELVEDATA_API_KEY));
       }
     }
   }
 
-  /** The provider serving a symbol; falls back to simulated data when not configured. */
+  /**
+   * The provider serving a symbol. Crypto goes to Binance; gold and forex prefer
+   * OANDA's tick stream, then Twelve Data; anything unconfigured is simulated.
+   */
   providerFor(entry: CatalogEntry): MarketDataProvider {
-    return this.providers.get(entry.provider) ?? this.simulated;
+    if (entry.assetClass === "crypto") return this.providers.get("binance") ?? this.simulated;
+    return this.providers.get("oanda") ?? this.providers.get("twelvedata") ?? this.simulated;
+  }
+
+  async range(symbol: string, tf: Timeframe, from: number, to: number): Promise<Candle[]> {
+    const entry = findSymbol(symbol);
+    if (!entry) throw new UnknownSymbolError(symbol);
+    const p = this.providerFor(entry);
+    if (!p.range) throw new Error(`${p.id} does not support historical ranges`);
+    return p.range(entry, tf, from, to);
+  }
+
+  /** Latest tick seen for a symbol, if streaming. */
+  lastTick(symbol: string): Tick | undefined {
+    return this.upstreams.get(symbol.toUpperCase())?.last;
   }
 
   symbols() {
@@ -43,7 +67,7 @@ export class MarketDataHub {
       name,
       assetClass,
       pricePrecision,
-      provider: this.providers.has(provider) ? provider : "simulated",
+      provider: this.providerFor(CATALOG.find((c) => c.symbol === symbol)!).id,
       last: this.upstreams.get(symbol)?.last?.price,
     }));
   }
@@ -53,10 +77,11 @@ export class MarketDataHub {
     if (!entry) throw new UnknownSymbolError(symbol);
     const key = `${entry.symbol}|${tf}|${limit}`;
     const hit = this.cache.get(key);
-    if (hit && Date.now() - hit.at < 5000) return hit.data;
+    // Short TTL: live ticks are applied on top by clients, so history only needs to be near-fresh.
+    if (hit && Date.now() - hit.at < 1000) return hit.data.map((c) => ({ ...c }));
     const data = await this.providerFor(entry).history(entry, tf, limit);
     this.cache.set(key, { at: Date.now(), data });
-    return data;
+    return data.map((c) => ({ ...c }));
   }
 
   subscribe(symbol: string, listener: (t: Tick) => void): () => void {

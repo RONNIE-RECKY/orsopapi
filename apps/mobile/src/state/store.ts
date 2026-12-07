@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 import type { AnnotationGroup } from "../chart/annotationLayer";
 import type { OverlayToggles } from "../chart/autoOverlay";
 
-export type Tab = "watchlist" | "chart" | "quant" | "alerts" | "menu";
+export type Tab = "watchlist" | "chart" | "quant" | "news" | "alerts" | "plans" | "menu";
 
 export interface IndicatorToggles {
   ema20: boolean;
@@ -31,13 +31,18 @@ export interface ChatMessage {
   /** Id of the annotation group this answer drew, if any. */
   groupId?: string;
   error?: string;
+  /** The error was a plan limit; offer an upgrade. */
+  upgrade?: boolean;
   status?: string;
   pending?: boolean;
 }
 
 export interface Settings {
   serverUrl: string;
+  /** Session token from sign-in ("" = signed out). */
   token: string;
+  /** Notify when a high-impact USD release prints. */
+  newsAlerts: boolean;
   model: string;
   displayName: string;
   paperNotional: number;
@@ -83,8 +88,8 @@ export const useStore = create<State>()(
       symbol: "XAUUSD",
       timeframe: "15m",
       watchlist: ["XAUUSD", "BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD", "EURUSD"],
-      settings: { serverUrl: "", token: "", model: "claude-opus-5-5", displayName: "", paperNotional: 1000 },
-      overlays: { sessions: true, liquidity: true, fvg: false, structure: false },
+      settings: { serverUrl: "", token: "", newsAlerts: true, model: "claude-opus-5-5", displayName: "", paperNotional: 1000 },
+      overlays: { sessions: true, liquidity: true, fvg: false, structure: false, volumeProfile: true },
       indicators: { ema20: false, ema50: false, vwap: false, bollinger: false, volume: true },
       alerts: [],
       drawings: {},
@@ -128,6 +133,16 @@ export const useStore = create<State>()(
     }),
     {
       name: "orso-state-v1",
+      version: 2,
+      // v1 stored a shared API token; accounts replace it, and new toggles need defaults.
+      migrate: (old: unknown): Partial<State> => {
+        const o = (old ?? {}) as { settings?: Settings; overlays?: OverlayToggles };
+        return {
+          ...o,
+          settings: { ...o.settings, token: "", newsAlerts: true },
+          overlays: { ...o.overlays, volumeProfile: true },
+        } as Partial<State>;
+      },
       // Never restore a half-finished stream as still pending.
       partialize: ({ tab: _tab, chat, ...rest }) => ({
         ...rest,

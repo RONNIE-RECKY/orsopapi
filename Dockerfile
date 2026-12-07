@@ -17,6 +17,10 @@ WORKDIR /app
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/package.json ./
 COPY --from=build /repo/apps/server/dist ./dist
+# Users, sessions, usage and the news/reaction history live in SQLite here: mount a volume.
+RUN mkdir -p /app/data && chown node:node /app/data
+VOLUME /app/data
+ENV DATABASE_PATH=/app/data/orso.db
 USER node
 EXPOSE 8787
 CMD ["node", "dist/index.js"]

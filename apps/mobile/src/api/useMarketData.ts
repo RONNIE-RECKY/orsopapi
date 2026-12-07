@@ -1,6 +1,6 @@
 import { applyTick, timeframeSeconds, type Candle, type Timeframe } from "@orso/core";
 import { useEffect, useRef, useState } from "react";
-import { useServices } from "./services";
+import { onStreamReconnect, useServices } from "./services";
 
 export interface MarketData {
   candles: Candle[];
@@ -56,8 +56,24 @@ export function useMarketData(symbol: string, timeframe: Timeframe, enabled = tr
       }
     };
     void load();
+    // After a dropped connection, refetch recent bars so ticks missed while offline don't leave a gap.
+    const offReconnect = onStreamReconnect(() => {
+      api
+        .candles(symbol, timeframe, 50)
+        .then((fresh) => {
+          if (!alive || !fresh.length) return;
+          const bars = candlesRef.current;
+          const firstFresh = fresh[0]!.time;
+          let i = bars.length;
+          while (i > 0 && bars[i - 1]!.time >= firstFresh) i--;
+          bars.splice(i, bars.length - i, ...fresh);
+          setVersion((v) => v + 1);
+        })
+        .catch(() => {});
+    });
     return () => {
       alive = false;
+      offReconnect();
       unsub?.();
       if (frame) cancelAnimationFrame(frame);
     };

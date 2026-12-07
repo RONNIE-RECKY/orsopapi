@@ -23,6 +23,8 @@ export interface QuantRequest {
   messages: { role: "user" | "assistant"; content: string }[];
   /** The bars the trader is looking at (live or replay), ascending. */
   candles: Candle[];
+  /** Extra grounding sections (multi-timeframe, volume profile, strategy engine, news). */
+  extraContext?: string[];
 }
 
 export type QuantEvent =
@@ -53,7 +55,10 @@ export class QuantService {
 
     emit({ type: "status", stage: "analyzing" });
     const structure = analyzeStructure(req.candles, { barSeconds: timeframeSeconds(req.timeframe) });
-    const context = describeChartForModel(req.symbol, req.timeframe, req.candles, structure, req.pricePrecision);
+    const context = [
+      describeChartForModel(req.symbol, req.timeframe, req.candles, structure, req.pricePrecision),
+      ...(req.extraContext ?? []).filter(Boolean),
+    ].join("\n\n");
 
     const messages: Anthropic.Beta.BetaMessageParam[] = req.messages.slice(0, -1).map((m) => ({
       role: m.role,

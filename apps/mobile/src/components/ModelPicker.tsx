@@ -20,8 +20,16 @@ export function ModelPicker() {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api.models().then((r) => setModels(r.models)).catch(() => {});
-  }, [api]);
+    api
+      .models()
+      .then((r) => {
+        setModels(r.models);
+        // Fall back to the plan's default if the saved model isn't in this package.
+        const saved = r.models.find((m) => m.id === useStore.getState().settings.model);
+        if (!saved || saved.allowed === false) update({ model: r.default });
+      })
+      .catch(() => {});
+  }, [api, update]);
 
   useEffect(() => {
     if (!open) return;
@@ -46,12 +54,13 @@ export function ModelPicker() {
               aria-selected={m.id === model}
               className={m.id === model ? "selected" : ""}
               onClick={() => {
-                update({ model: m.id });
+                if (m.allowed === false) useStore.getState().setTab("plans");
+                else update({ model: m.id });
                 setOpen(false);
               }}
             >
               <span>{m.name}</span>
-              <small>{m.vendor}</small>
+              <small>{m.allowed === false ? <><Icon name="lock" size={11} /> Upgrade</> : m.vendor}</small>
             </button>
           ))}
         </div>

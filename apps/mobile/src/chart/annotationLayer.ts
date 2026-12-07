@@ -9,7 +9,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
-import { riskReward, type ChartAnnotations, type LevelKind, type ZoneKind } from "@orso/core";
+import { riskReward, type ChartAnnotations, type LevelKind, type VolumeProfile, type ZoneKind } from "@orso/core";
 import { colors } from "./theme";
 import { TimeMap } from "./timeMap";
 
@@ -17,6 +17,8 @@ export interface AnnotationGroup {
   id: string;
   source: "quant" | "auto";
   annotations: ChartAnnotations;
+  /** Volume profile histogram drawn against the right edge. */
+  profile?: VolumeProfile | null;
 }
 
 type Ctx = CanvasRenderingContext2D;
@@ -32,6 +34,9 @@ const LEVEL_STYLE: Record<LevelKind, { color: string; dash: number[] }> = {
   entry: { color: colors.text, dash: [] },
   stop: { color: colors.down, dash: [] },
   target: { color: colors.up, dash: [] },
+  poc: { color: colors.accent, dash: [] },
+  value_area_high: { color: colors.violet, dash: [3, 3] },
+  value_area_low: { color: colors.violet, dash: [3, 3] },
   other: { color: colors.violet, dash: [4, 4] },
 };
 
@@ -183,8 +188,32 @@ export class AnnotationLayer implements ISeriesPrimitive<Time> {
     return p.toLocaleString("en-US", { minimumFractionDigits: this.precision, maximumFractionDigits: this.precision });
   }
 
+  /** Horizontal volume-at-price bars, buy/sell split, value area brighter. */
+  private drawProfile(ctx: Ctx, vp: VolumeProfile, width: number): void {
+    const maxVol = Math.max(...vp.rows.map((r) => r.volume));
+    if (!(maxVol > 0)) return;
+    const span = Math.min(160, width * 0.28);
+    const right = width - 2;
+    for (const r of vp.rows) {
+      const yTop = this.y(r.high);
+      const yBot = this.y(r.low);
+      if (yTop === null || yBot === null) continue;
+      const h = Math.max(1, Math.abs(yBot - yTop) - 1);
+      const top = Math.min(yTop, yBot) + 0.5;
+      const len = (r.volume / maxVol) * span;
+      const buyLen = r.volume > 0 ? (r.buyVolume / r.volume) * len : 0;
+      const inVa = r.low >= vp.val - 1e-9 && r.high <= vp.vah + 1e-9;
+      const a = inVa ? 0.32 : 0.14;
+      ctx.fillStyle = alpha(colors.up, a);
+      ctx.fillRect(right - len, top, buyLen, h);
+      ctx.fillStyle = alpha(colors.down, a);
+      ctx.fillRect(right - len + buyLen, top, len - buyLen, h);
+    }
+  }
+
   private drawZones(ctx: Ctx, width: number): void {
     for (const g of this.groups) {
+      if (g.profile) this.drawProfile(ctx, g.profile, width);
       const muted = g.source === "auto";
       for (const z of g.annotations.zones) {
         const x1 = this.x(z.from_time, width);
