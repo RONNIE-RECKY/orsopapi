@@ -14,8 +14,7 @@ import type { SmsSender } from '../src/lib/sms';
 import { LocalStorage } from '../src/lib/storage';
 import { RealtimeHub } from '../src/realtime/hub';
 
-export const TEST_DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? 'postgres://okoa:okoa@localhost:5432/okoa_test';
+export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgres://okoa:okoa@localhost:5432/okoa_test';
 
 export class CapturingSms implements SmsSender {
   readonly messages: { to: string; message: string }[] = [];
@@ -107,7 +106,9 @@ export async function signIn(t: TestApp, phone: string, name = 'Test Driver'): P
 }
 
 export async function createStaff(t: TestApp, email = 'reviewer@example.com', password = 'correct horse battery') {
-  await t.app.ctx.db.insert(staff).values({ email, name: 'Rita Reviewer', role: 'reviewer', passwordHash: await hashPassword(password) });
+  await t.app.ctx.db
+    .insert(staff)
+    .values({ email, name: 'Rita Reviewer', role: 'reviewer', passwordHash: await hashPassword(password) });
   const res = await call(t.app, { method: 'POST', url: '/v1/admin/auth/login', payload: { email, password } });
   return res.body.accessToken as string;
 }

@@ -144,10 +144,7 @@ export class AuthService {
       where: eq(sessions.tokenHash, sha256(tokens.refreshToken)),
       columns: { id: true },
     });
-    await db
-      .update(sessions)
-      .set({ revokedAt: new Date(), replacedBy: next?.id })
-      .where(eq(sessions.id, session.id));
+    await db.update(sessions).set({ revokedAt: new Date(), replacedBy: next?.id }).where(eq(sessions.id, session.id));
     return tokens;
   }
 

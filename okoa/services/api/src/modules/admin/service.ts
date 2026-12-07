@@ -14,15 +14,7 @@ import {
 } from '@okoa/shared';
 import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { AppContext } from '../../context';
-import {
-  auditLogs,
-  providerDocuments,
-  providers,
-  serviceRequests,
-  staff,
-  users,
-  type Provider,
-} from '../../db/schema';
+import { auditLogs, providerDocuments, providers, serviceRequests, staff, users, type Provider } from '../../db/schema';
 import { hashPassword, randomToken, verifyPassword } from '../../lib/crypto';
 import { AppError, conflict, notFound, unauthorized } from '../../lib/errors';
 import type { AuthService } from '../auth/service';
@@ -39,7 +31,10 @@ const TRANSITIONS: Record<Decision, { from: ProviderStatus[]; to: ProviderStatus
 };
 
 const PROVIDER_MESSAGES: Record<Decision, (reason: string | null) => { title: string; body: string }> = {
-  approve: () => ({ title: 'You are verified', body: 'Your business is live on Okoa. Go online to start receiving jobs.' }),
+  approve: () => ({
+    title: 'You are verified',
+    body: 'Your business is live on Okoa. Go online to start receiving jobs.',
+  }),
   request_changes: (r) => ({ title: 'Action needed on your profile', body: r ?? 'Some documents need to be updated.' }),
   reject: (r) => ({ title: 'Application not approved', body: r ?? 'Your application was not approved.' }),
   suspend: (r) => ({ title: 'Account suspended', body: r ?? 'Contact support for details.' }),
@@ -87,7 +82,9 @@ export class AdminService {
       db
         .select({ n: count() })
         .from(serviceRequests)
-        .where(and(eq(serviceRequests.status, 'completed'), sql`${serviceRequests.completedAt} >= date_trunc('day', now())`)),
+        .where(
+          and(eq(serviceRequests.status, 'completed'), sql`${serviceRequests.completedAt} >= date_trunc('day', now())`),
+        ),
       db.select({ n: count() }).from(users),
       db
         .select({ n: count() })
@@ -299,7 +296,11 @@ export class AdminService {
     return this.providerDetail(providerId);
   }
 
-  async listRequests(q: { status?: RequestStatus; page: number; pageSize: number }): Promise<Paginated<AdminRequestRowDTO>> {
+  async listRequests(q: {
+    status?: RequestStatus;
+    page: number;
+    pageSize: number;
+  }): Promise<Paginated<AdminRequestRowDTO>> {
     const { db } = this.ctx;
     const where = q.status ? eq(serviceRequests.status, q.status) : undefined;
     const [rows, [total]] = await Promise.all([

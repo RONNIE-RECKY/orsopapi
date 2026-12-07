@@ -175,7 +175,12 @@ describe('provider onboarding', () => {
     expect(approved.status).toBe(200);
     expect(approved.body.status).toBe('approved');
     expect(approved.body.audit.map((a: { action: string }) => a.action)).toEqual(
-      expect.arrayContaining(['provider.approve', 'provider.request_changes', 'provider.resubmitted', 'provider.submitted']),
+      expect.arrayContaining([
+        'provider.approve',
+        'provider.request_changes',
+        'provider.resubmitted',
+        'provider.submitted',
+      ]),
     );
     expect(approved.body.audit).toContainEqual(
       expect.objectContaining({
@@ -198,7 +203,12 @@ describe('provider onboarding', () => {
 
   it('does not let unverified providers go online', async () => {
     const { token } = await registerTowOperator();
-    const res = await call(t.app, { method: 'POST', url: '/v1/provider/availability', token, payload: { online: true } });
+    const res = await call(t.app, {
+      method: 'POST',
+      url: '/v1/provider/availability',
+      token,
+      payload: { online: true },
+    });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('not_verified');
   });

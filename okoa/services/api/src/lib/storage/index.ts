@@ -23,7 +23,10 @@ const READ_TTL = 10 * 60;
 class S3Storage implements Storage {
   private readonly client: S3Client;
 
-  constructor(private readonly bucket: string, config: Config['storage']) {
+  constructor(
+    private readonly bucket: string,
+    config: Config['storage'],
+  ) {
     this.client = new S3Client({
       region: config.region,
       endpoint: config.endpoint || undefined,

@@ -149,7 +149,10 @@ export class RequestService {
   async estimate(input: EstimateRequestInput): Promise<Estimate> {
     if (input.service === 'tow') {
       if (!input.dropoff) throw badRequest('Choose where the vehicle should be towed to');
-      return estimatePrice({ service: 'tow', tripMeters: distanceMeters(input.pickup, input.dropoff) * ROAD_DISTANCE_FACTOR });
+      return estimatePrice({
+        service: 'tow',
+        tripMeters: distanceMeters(input.pickup, input.dropoff) * ROAD_DISTANCE_FACTOR,
+      });
     }
     if (input.service === 'fuel') {
       if (!input.fuel) throw badRequest('Choose a fuel type and amount');
@@ -266,7 +269,8 @@ export class RequestService {
   async rate(customerId: string, id: string, score: number, comment: string | null) {
     const r = await this.load(id);
     if (r.customerId !== customerId) throw notFound('Request');
-    if (r.status !== 'completed' || !r.providerId) throw conflict('not_completed', 'You can rate a job once it is completed');
+    if (r.status !== 'completed' || !r.providerId)
+      throw conflict('not_completed', 'You can rate a job once it is completed');
     const providerId = r.providerId;
 
     try {
@@ -281,7 +285,8 @@ export class RequestService {
           .where(eq(providers.id, providerId));
       });
     } catch (err) {
-      if (isUniqueViolation(err, 'ratings_request_idx')) throw conflict('already_rated', 'You have already rated this job');
+      if (isUniqueViolation(err, 'ratings_request_idx'))
+        throw conflict('already_rated', 'You have already rated this job');
       throw err;
     }
     return this.toDTO(r, 'customer');
@@ -291,7 +296,9 @@ export class RequestService {
     const [active] = await this.ctx.db
       .update(serviceRequests)
       .set({ customerLocation: { lat: ping.lat, lng: ping.lng } })
-      .where(and(eq(serviceRequests.customerId, customerId), inArray(serviceRequests.status, ASSIGNED_REQUEST_STATUSES)))
+      .where(
+        and(eq(serviceRequests.customerId, customerId), inArray(serviceRequests.status, ASSIGNED_REQUEST_STATUSES)),
+      )
       .returning({ id: serviceRequests.id });
     if (!active) return;
     this.ctx.realtime.toRequest(active.id, 'request:location', {
@@ -409,7 +416,11 @@ export class RequestService {
       .update(requestOffers)
       .set({ status: 'declined', respondedAt: new Date() })
       .where(
-        and(eq(requestOffers.id, offerId), eq(requestOffers.providerId, providerId), eq(requestOffers.status, 'pending')),
+        and(
+          eq(requestOffers.id, offerId),
+          eq(requestOffers.providerId, providerId),
+          eq(requestOffers.status, 'pending'),
+        ),
       )
       .returning();
     if (!offer) throw notFound('Offer');
@@ -444,7 +455,11 @@ export class RequestService {
     const r = await this.load(id);
     if (r.providerId !== providerId) throw notFound('Job');
     if (!canProviderAdvance(r.status, to)) {
-      throw new AppError(409, 'invalid_transition', `A job that is ${r.status.replace('_', ' ')} cannot move to ${to.replace('_', ' ')}`);
+      throw new AppError(
+        409,
+        'invalid_transition',
+        `A job that is ${r.status.replace('_', ' ')} cannot move to ${to.replace('_', ' ')}`,
+      );
     }
 
     const patch: Partial<typeof serviceRequests.$inferInsert> = { status: to };

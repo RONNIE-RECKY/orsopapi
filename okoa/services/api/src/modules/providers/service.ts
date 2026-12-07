@@ -200,7 +200,9 @@ export class ProviderService {
     const [active] = await this.ctx.db
       .select({ id: serviceRequests.id })
       .from(serviceRequests)
-      .where(and(eq(serviceRequests.providerId, providerId), inArray(serviceRequests.status, ASSIGNED_REQUEST_STATUSES)))
+      .where(
+        and(eq(serviceRequests.providerId, providerId), inArray(serviceRequests.status, ASSIGNED_REQUEST_STATUSES)),
+      )
       .limit(1);
     if (active) {
       this.ctx.realtime.toRequest(active.id, 'request:location', {
@@ -218,8 +220,7 @@ export class ProviderService {
   async stats(userId: string): Promise<ProviderStatsDTO> {
     const provider = await this.requireByOwner(userId);
     const tz = 'Africa/Kampala';
-    const startOf = (unit: 'day' | 'week') =>
-      sql`(date_trunc(${unit}, now() at time zone ${tz}) at time zone ${tz})`;
+    const startOf = (unit: 'day' | 'week') => sql`(date_trunc(${unit}, now() at time zone ${tz}) at time zone ${tz})`;
 
     const [row] = await this.ctx.db
       .select({

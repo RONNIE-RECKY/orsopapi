@@ -281,7 +281,9 @@ export const requestOffers = pgTable(
   (t) => [
     uniqueIndex('request_offers_request_provider_idx').on(t.requestId, t.providerId),
     index('request_offers_provider_status_idx').on(t.providerId, t.status),
-    index('request_offers_pending_expiry_idx').on(t.expiresAt).where(sql`status = 'pending'`),
+    index('request_offers_pending_expiry_idx')
+      .on(t.expiresAt)
+      .where(sql`status = 'pending'`),
   ],
 );
 
@@ -317,7 +319,10 @@ export const ratings = pgTable(
     comment: text('comment'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('ratings_request_idx').on(t.requestId), index('ratings_provider_idx').on(t.providerId, t.createdAt)],
+  (t) => [
+    uniqueIndex('ratings_request_idx').on(t.requestId),
+    index('ratings_provider_idx').on(t.providerId, t.createdAt),
+  ],
 );
 
 export const auditLogs = pgTable(

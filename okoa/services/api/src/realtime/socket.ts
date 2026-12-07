@@ -53,7 +53,8 @@ export function attachSocketServer(app: FastifyInstance) {
 
     socket.on('request:watch', async (requestId, ack) => {
       const ok =
-        typeof requestId === 'string' && (await services.requests.isParticipant(requestId, userId, providerId).catch(() => false));
+        typeof requestId === 'string' &&
+        (await services.requests.isParticipant(requestId, userId, providerId).catch(() => false));
       if (ok) await socket.join(rooms.request(requestId));
       ack?.(ok);
     });

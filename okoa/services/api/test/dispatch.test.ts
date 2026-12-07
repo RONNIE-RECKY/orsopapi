@@ -216,9 +216,19 @@ describe('dispatch', () => {
 
   it('allows one open request per driver', async () => {
     const driver = await signIn(t, '0772100400');
-    const first = await call(t.app, { method: 'POST', url: '/v1/requests', token: driver.accessToken, payload: breakdown });
+    const first = await call(t.app, {
+      method: 'POST',
+      url: '/v1/requests',
+      token: driver.accessToken,
+      payload: breakdown,
+    });
     expect(first.status).toBe(201);
-    const second = await call(t.app, { method: 'POST', url: '/v1/requests', token: driver.accessToken, payload: breakdown });
+    const second = await call(t.app, {
+      method: 'POST',
+      url: '/v1/requests',
+      token: driver.accessToken,
+      payload: breakdown,
+    });
     expect(second.status).toBe(409);
     expect(second.body.error.code).toBe('active_request_exists');
   });
@@ -268,7 +278,11 @@ describe('dispatch', () => {
       payload: breakdown,
     });
     const [offer] = await offersFor(first.session.accessToken);
-    await call(t.app, { method: 'POST', url: `/v1/provider/offers/${offer!.id}/accept`, token: first.session.accessToken });
+    await call(t.app, {
+      method: 'POST',
+      url: `/v1/provider/offers/${offer!.id}/accept`,
+      token: first.session.accessToken,
+    });
 
     const cancelled = await call(t.app, {
       method: 'POST',
@@ -299,7 +313,11 @@ describe('dispatch', () => {
       payload: breakdown,
     });
     const [offer] = await offersFor(mech.session.accessToken);
-    await call(t.app, { method: 'POST', url: `/v1/provider/offers/${offer!.id}/accept`, token: mech.session.accessToken });
+    await call(t.app, {
+      method: 'POST',
+      url: `/v1/provider/offers/${offer!.id}/accept`,
+      token: mech.session.accessToken,
+    });
 
     const ping = await call(t.app, {
       method: 'POST',

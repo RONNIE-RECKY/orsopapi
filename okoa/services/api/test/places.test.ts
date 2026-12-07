@@ -17,7 +17,12 @@ describe('nearby places', () => {
     await seedProvider(t, { phone: '0700000101', type: 'fuel_station', name: 'Far Fuel', ...north(6) });
     await seedProvider(t, { phone: '0700000102', type: 'fuel_station', name: 'Near Fuel', ...north(1) });
     await seedProvider(t, { phone: '0700000103', type: 'fuel_station', name: 'Very Far Fuel', ...north(80) });
-    const pending = await seedProvider(t, { phone: '0700000104', type: 'fuel_station', name: 'Unverified', ...north(0.5) });
+    const pending = await seedProvider(t, {
+      phone: '0700000104',
+      type: 'fuel_station',
+      name: 'Unverified',
+      ...north(0.5),
+    });
     await t.app.ctx.db.update(providers).set({ status: 'pending_review' }).where(eq(providers.id, pending.provider.id));
     await seedProvider(t, { phone: '0700000105', type: 'spare_parts', name: 'Parts', ...north(0.3) });
 

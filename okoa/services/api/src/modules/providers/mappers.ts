@@ -65,10 +65,7 @@ export function requirementsFor(p: Provider, docs: ProviderDocument[]): Requirem
       rejectionReason: doc?.status === 'rejected' ? doc.rejectionReason : null,
     };
   };
-  return [
-    ...config.requiredDocuments.map((t) => row(t, true)),
-    ...config.optionalDocuments.map((t) => row(t, false)),
-  ];
+  return [...config.requiredDocuments.map((t) => row(t, true)), ...config.optionalDocuments.map((t) => row(t, false))];
 }
 
 export function canSubmit(p: Provider, requirements: RequirementDTO[]) {
