@@ -249,6 +249,8 @@ export interface AuditEntryDTO {
   action: string;
   actorName: string;
   note: string | null;
+  /** Set for document reviews. */
+  documentType: DocumentType | null;
   createdAt: string;
 }
 

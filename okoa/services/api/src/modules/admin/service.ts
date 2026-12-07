@@ -5,6 +5,7 @@ import {
   type AdminProviderRowDTO,
   type AdminRequestRowDTO,
   type AdminStatsDTO,
+  type DocumentType,
   type Paginated,
   type ProviderStatus,
   type ProviderType,
@@ -196,6 +197,7 @@ export class AdminService {
         action: log.action,
         actorName: staffName ?? 'Provider',
         note: log.note,
+        documentType: (log.meta as { documentType?: DocumentType } | null)?.documentType ?? null,
         createdAt: log.createdAt.toISOString(),
       })),
     };

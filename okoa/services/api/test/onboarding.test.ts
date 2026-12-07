@@ -177,6 +177,13 @@ describe('provider onboarding', () => {
     expect(approved.body.audit.map((a: { action: string }) => a.action)).toEqual(
       expect.arrayContaining(['provider.approve', 'provider.request_changes', 'provider.resubmitted', 'provider.submitted']),
     );
+    expect(approved.body.audit).toContainEqual(
+      expect.objectContaining({
+        action: 'document.rejected',
+        documentType: 'vehicle_insurance',
+        note: 'Insurance expired in March',
+      }),
+    );
 
     // Verified providers can now go online.
     const online = await call(t.app, {
