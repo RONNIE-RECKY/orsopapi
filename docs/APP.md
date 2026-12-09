@@ -45,7 +45,7 @@ Win rate alone is misleading: a 35% win rate at 3R is profitable, and a 70% win 
 ## USD news and the XAUUSD first-minute call
 
 - **Calendar.** `apps/server/src/news/` keeps the week's USD events in SQLite. With `FMP_API_KEY` it polls every second from the scheduled time until the actual appears, so the call lands within about a second of the release. Without FMP it uses the Forex Factory weekly feed, which has schedule and forecasts but no actuals (so no live calls).
-- **The call.** `packages/core/src/news.ts` knows 21 USD releases (NFP, CPI, core PCE, FOMC rate, GDP, ISM, claims, JOLTS and more), which direction of surprise is USD-positive, and a typical surprise size for each. Surprise z = (actual − forecast) / typical surprise. USD-positive surprises call gold down and vice versa. Small surprises are called "no edge".
+- **The call.** `packages/core/src/news.ts` knows 21 USD releases (NFP, CPI, core PCE, FOMC rate, GDP, ISM, claims, JOLTS and more), which direction of surprise is USD-positive, and a typical surprise size for each. Surprise z = (actual − forecast) / typical surprise. USD-positive surprises call gold down and vice versa. Prints near forecast still get a BUY or SELL, marked low confidence: the side comes from fading a run-up of 1.5+ ATR into the release, else a tiny surprise, else the 15m trend, else the change vs the previous print. The context is frozen at release so a call never changes afterwards.
 - **Calibration.** About 16 minutes after each release, the server measures how XAUUSD actually moved at 1, 5 and 15 minutes. Once an event has 8 or more measured releases, calls use the measured hit rate and the average move per unit of surprise, and show how often the first minute reversed by minute 15. Until then calls are labelled "prior". To start with history, backfill: `POST /api/admin/news/backfill {"from": <unix>, "to": <unix>}` with `Authorization: Bearer $ADMIN_TOKEN` (needs a calendar with actuals and 1-minute gold history).
 - **Delivery.** Releases are pushed to every connected app over the price WebSocket. The News tab shows countdowns, actual/forecast/previous, the call and (Elite) a scenario playbook before the release. The app sends a notification for high-impact prints.
 
@@ -78,7 +78,7 @@ cd apps/mobile && pnpm dev
 
 Open the app in a phone-sized browser window, or from your phone on the same network at `http://<your-ip>:5173`.
 
-Checks: `pnpm test` (41 tests across core, server and app) and `pnpm typecheck`.
+Checks: `pnpm test` (42 tests across core, server and app) and `pnpm typecheck`.
 
 With `MARKET_DATA=simulated` the calendar is simulated too, including a demo NFP that "releases" two minutes after the server starts, so you can watch a live call arrive in the News tab.
 

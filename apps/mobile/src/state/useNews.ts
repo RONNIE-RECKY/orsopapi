@@ -19,8 +19,7 @@ function merge(item: NewsItem) {
 export function callText(item: NewsItem): string {
   const c = item.call;
   if (!c) return "";
-  if (c.direction === "flat") return "In line: no edge on the first minute";
-  return `XAUUSD first minute ${c.direction === "up" ? "▲ UP" : "▼ DOWN"} · ${Math.round(c.probability * 100)}%`;
+  return `${c.side === "buy" ? "BUY" : "SELL"} XAUUSD ${c.direction === "up" ? "▲" : "▼"} ${Math.round(c.probability * 100)}%${c.confidence === "low" ? " · lean" : ""}`;
 }
 
 /** Keeps the news list live and raises an alert when a release prints (app-wide). */

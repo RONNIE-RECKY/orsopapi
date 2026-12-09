@@ -19,12 +19,16 @@ function Direction({ item }: { item: NewsItem }) {
   if (!c) return null;
   return (
     <div className={`news-call ${c.direction}`}>
-      <b>{callText(item)}</b>
+      <div className="call-head">
+        <span className={`side-tag ${c.side}`}>{c.side === "buy" ? "BUY" : "SELL"}</span>
+        <b>XAUUSD first minute {c.direction === "up" ? "▲" : "▼"} {Math.round(c.probability * 100)}%</b>
+        <span className={`conf ${c.confidence}`}>{c.confidence} confidence</span>
+      </div>
+      <span className="small">Why: {c.reason}</span>
       <span className="muted small">
         {c.basis === "history" ? "Calibrated on past releases" : "Prior (not enough history yet)"}
         {c.reversalRisk !== null && ` · fades by 15m ${Math.round(c.reversalRisk * 100)}% of the time`}
       </span>
-      <p className="small">{c.summary}</p>
     </div>
   );
 }
@@ -62,14 +66,18 @@ function Row({ item, now, features }: { item: NewsItem; now: number; features: {
           {features.scenarios && item.scenarios && !released && (
             <>
               <div className="menu-title">Playbook for XAUUSD's first minute</div>
+              {item.scenarios.find((x) => x.label === "In line") && (
+                <p className="muted small">If it prints in line: {item.scenarios.find((x) => x.label === "In line")!.call.reason}.</p>
+              )}
               <table className="scenarios">
                 <tbody>
                   {item.scenarios.map((s) => (
                     <tr key={s.label}>
                       <td>{s.label}</td>
                       <td>{s.actual}</td>
-                      <td className={s.call.direction === "up" ? "pos" : s.call.direction === "down" ? "neg" : "muted"}>
-                        {s.call.direction === "flat" ? "no edge" : `${s.call.direction === "up" ? "▲" : "▼"} ${Math.round(s.call.probability * 100)}%`}
+                      <td className={s.call.side === "buy" ? "pos" : "neg"}>
+                        {s.call.side === "buy" ? "BUY ▲" : "SELL ▼"} {Math.round(s.call.probability * 100)}%
+                        {s.call.confidence === "low" && <small className="muted"> lean</small>}
                       </td>
                     </tr>
                   ))}
@@ -125,7 +133,7 @@ export function NewsScreen() {
           <small className="muted">Next high-impact release</small>
           <b>{next.title}</b>
           <span className="big">{countdown(next.time - now)}</span>
-          <small className="muted">The XAUUSD call appears here the second the number prints.</small>
+          <small className="muted">The XAUUSD BUY or SELL call appears here the second the number prints.</small>
         </section>
       )}
       {!news && <p className="muted pad">Loading calendar…</p>}

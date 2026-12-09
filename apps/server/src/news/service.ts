@@ -2,6 +2,9 @@ import {
   USD_EVENTS,
   callReaction,
   measureReaction,
+  preReleaseContext,
+  trendBias,
+  type PreReleaseContext,
   reactionStats,
   scenarios,
   specFor,
@@ -30,13 +33,17 @@ interface EventRow {
   id: string; time: number; currency: string; title: string; impact: string;
   forecast: number | null; previous: number | null; actual: number | null;
   forecast_text: string | null; previous_text: string | null; actual_text: string | null; released_at_ms: number | null;
+  release_context?: string | null;
 }
 
-const fromRow = (r: EventRow): EconomicEvent & { releasedAtMs: number | null } => ({
+type StoredEvent = EconomicEvent & { releasedAtMs?: number | null; releaseContext?: PreReleaseContext | null };
+
+const fromRow = (r: EventRow): StoredEvent => ({
   id: r.id, time: r.time, currency: r.currency, title: r.title, impact: r.impact as EconomicEvent["impact"],
   forecast: r.forecast, previous: r.previous, actual: r.actual,
   forecastText: r.forecast_text ?? undefined, previousText: r.previous_text ?? undefined, actualText: r.actual_text ?? undefined,
   releasedAtMs: r.released_at_ms,
+  releaseContext: r.release_context ? (JSON.parse(r.release_context) as PreReleaseContext) : null,
 });
 
 /**
@@ -49,6 +56,9 @@ export class NewsService {
   private broadcast: NewsBroadcast = () => {};
   private polling = false;
   private readonly measured = new Set<string>();
+  /** Gold's tape right now; drives the side for near-forecast prints. */
+  private goldCtx: PreReleaseContext | undefined;
+  private goldCtxAt = 0;
 
   constructor(
     private readonly db: Db,
@@ -95,10 +105,34 @@ export class NewsService {
     return released;
   }
 
+  /** Recompute gold's pre-release context (30m drift in ATRs, 15m trend). */
+  async refreshContext(): Promise<PreReleaseContext | undefined> {
+    try {
+      const [m1, m15] = await Promise.all([this.hub.history(this.goldSymbol, "1m", 60), this.hub.history(this.goldSymbol, "15m", 120)]);
+      const t = trendBias(m15);
+      this.goldCtx = preReleaseContext(m1, t);
+      this.goldCtxAt = this.nowMs();
+    } catch {
+      /* keep the last context */
+    }
+    return this.goldCtx;
+  }
+
+  /** Stamp the context on newly released events so their call never changes afterwards, then broadcast. */
+  private async publish(released: EconomicEvent[]): Promise<void> {
+    if (!released.length) return;
+    const ctx = await this.refreshContext();
+    const put = this.db.prepare("UPDATE news_events SET release_context = ? WHERE id = ? AND release_context IS NULL");
+    for (const e of released) {
+      if (ctx) put.run(JSON.stringify(ctx), e.id);
+      this.broadcast(this.item({ ...e, releaseContext: ctx ?? null }));
+    }
+  }
+
   async refresh(): Promise<void> {
     const now = Math.floor(this.nowMs() / 1000);
     const events = await this.calendar.events(now - 14 * 86400, now + 7 * 86400);
-    for (const e of this.upsert(events)) this.broadcast(this.item(e));
+    await this.publish(this.upsert(events));
   }
 
   /** Once a second: poll the calendar tightly around releases, and measure past reactions. */
@@ -111,11 +145,13 @@ export class NewsService {
       this.polling = true;
       try {
         const events = await this.calendar.events(Math.min(...due.map((d) => d.time)) - 60, now + 60);
-        for (const e of this.upsert(events)) this.broadcast(this.item(e));
+        await this.publish(this.upsert(events));
       } finally {
         this.polling = false;
       }
     }
+    // Keep the context fresh (every 5s while a release is due, else every 30s) for scenario playbooks.
+    if (this.nowMs() - this.goldCtxAt > (due.length ? 5_000 : 30_000)) await this.refreshContext();
     // Measure gold's reaction ~16 minutes after each release that has no sample yet.
     const toMeasure = this.db
       .prepare(`SELECT e.* FROM news_events e LEFT JOIN news_reactions r ON r.event_id = e.id
@@ -154,13 +190,16 @@ export class NewsService {
     return this.statsByKey(eventKey);
   }
 
-  item(e: EconomicEvent & { releasedAtMs?: number | null }): NewsItem {
+  item(e: StoredEvent): NewsItem {
     const spec = specFor(e.title);
     const stats = spec ? this.statsByKey(spec.key) : null;
-    const call = spec && e.actual !== null && e.forecast !== null ? callReaction(spec, e.actual, e.forecast, stats ?? undefined) : null;
-    const scen = spec && e.forecast !== null ? scenarios(spec, e.forecast, stats ?? undefined) : null;
+    // Released: the context frozen at release. Upcoming: gold's tape right now.
+    const extra = { previous: e.previous, context: (e.actual !== null ? e.releaseContext : this.goldCtx) ?? undefined };
+    const call = spec && e.actual !== null && e.forecast !== null ? callReaction(spec, e.actual, e.forecast, stats ?? undefined, extra) : null;
+    const scen = spec && e.forecast !== null ? scenarios(spec, e.forecast, stats ?? undefined, extra) : null;
     const row = this.db.prepare("SELECT released_at_ms FROM news_events WHERE id = ?").get(e.id) as { released_at_ms: number | null } | undefined;
-    return { ...e, eventKey: spec?.key ?? null, releasedAtMs: row?.released_at_ms ?? e.releasedAtMs ?? null, call, scenarios: scen, stats };
+    const { releaseContext: _ctx, ...event } = e;
+    return { ...event, eventKey: spec?.key ?? null, releasedAtMs: row?.released_at_ms ?? e.releasedAtMs ?? null, call, scenarios: scen, stats };
   }
 
   private statsByKey(key: string): ReactionStats | null {

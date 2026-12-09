@@ -1,4 +1,5 @@
 import type { Candle, UnixSeconds } from "./types";
+import { atr } from "./indicators";
 
 export type Impact = "high" | "medium" | "low";
 
@@ -159,9 +160,32 @@ export function reactionStats(spec: EventSpec, samples: readonly ReactionSample[
   };
 }
 
+/** Gold's price action going into a release, used to pick a side when the print itself gives no edge. */
+export interface PreReleaseContext {
+  /** XAUUSD move over the 30 minutes before release, in 1-minute ATRs (positive = up). */
+  driftAtr: number | null;
+  /** Higher-timeframe (15m) trend going into the release. */
+  trend: "bullish" | "bearish" | "neutral" | null;
+}
+
+/** Summarize the last minutes of 1m bars and a 15m trend into a PreReleaseContext. */
+export function preReleaseContext(minuteBars: readonly Candle[], trend: PreReleaseContext["trend"] = null): PreReleaseContext {
+  if (minuteBars.length < 31) return { driftAtr: null, trend };
+  const last = minuteBars.length - 1;
+  const a = atr(minuteBars, 14)[last];
+  const drift = minuteBars[last]!.close - minuteBars[last - 30]!.close;
+  return { driftAtr: a && Number.isFinite(a) && a > 0 ? drift / a : null, trend };
+}
+
 export interface NewsCall {
   eventKey: string;
-  direction: "up" | "down" | "flat";
+  /** Always a side: the first 1-minute candle's expected direction. */
+  direction: "up" | "down";
+  side: "buy" | "sell";
+  /** high: strong surprise; medium: clear surprise; low: a lean when the print is near forecast. */
+  confidence: "high" | "medium" | "low";
+  /** What decided the side. */
+  reason: string;
   /** Probability the first 1-minute candle closes in `direction` (0.5 = coin flip). */
   probability: number;
   /** Expected first-minute move in price units (signed), when measurable. */
@@ -177,17 +201,47 @@ const MIN_SAMPLES = 8;
 /**
  * Direction call for the first XAUUSD 1-minute candle after a release. Uses the
  * measured hit rate for this event when there's enough history, otherwise a
- * conservative prior that grows with surprise size. In-line prints are "flat".
+ * conservative prior that grows with surprise size. Prints near forecast still get a
+ * side (low confidence) from pre-release price action, a tiny surprise, or the change vs previous.
  */
-export function callReaction(spec: EventSpec, actual: number, forecast: number, stats?: ReactionStats): NewsCall {
+/** Side for a print near forecast, where the surprise alone has no edge. Strongest evidence first. */
+function lean(spec: EventSpec, z: number, actual: number, previous: number | null | undefined, ctx?: PreReleaseContext): { sign: 1 | -1; probability: number; reason: string } {
+  const goldSign = (usdUp: boolean): 1 | -1 => (usdUp ? -1 : 1);
+  if (ctx?.driftAtr != null && Math.abs(ctx.driftAtr) >= 1.5) {
+    return { sign: ctx.driftAtr > 0 ? -1 : 1, probability: 0.55, reason: `fade the ${ctx.driftAtr > 0 ? "run-up" : "sell-off"} into the release (${ctx.driftAtr.toFixed(1)} ATR in 30m): no surprise to sustain it` };
+  }
+  if (z !== 0) {
+    const usdUp = (z > 0) === (spec.usdPositiveWhen === "higher");
+    return { sign: goldSign(usdUp), probability: 0.53, reason: `slight ${z > 0 ? "beat" : "miss"} vs forecast (${z > 0 ? "+" : ""}${z.toFixed(2)}σ)` };
+  }
+  if (ctx?.trend === "bullish" || ctx?.trend === "bearish") {
+    return { sign: ctx.trend === "bullish" ? 1 : -1, probability: 0.53, reason: `in line, so price likely resumes the ${ctx.trend} 15m trend` };
+  }
+  if (previous != null && actual !== previous) {
+    const usdUp = (actual > previous) === (spec.usdPositiveWhen === "higher");
+    return { sign: goldSign(usdUp), probability: 0.51, reason: `in line, but ${actual > previous ? "up" : "down"} from previous ${previous} (USD-${usdUp ? "positive" : "negative"})` };
+  }
+  return { sign: 1, probability: 0.5, reason: "no surprise and no clear pre-release trend: coin flip, stand aside" };
+}
+
+export function callReaction(
+  spec: EventSpec,
+  actual: number,
+  forecast: number,
+  stats?: ReactionStats,
+  extra: { previous?: number | null; context?: PreReleaseContext } = {},
+): NewsCall {
   const z = surpriseZ(spec, actual, forecast, stats?.surpriseStd ?? undefined);
   const sign = impliedGoldSign(spec, z);
   const useHistory = stats !== undefined && stats.samples >= MIN_SAMPLES && stats.hitRate1m !== null;
   if (sign === 0) {
+    const l = lean(spec, z, actual, extra.previous, extra.context);
+    const direction = l.sign > 0 ? "up" : "down";
     return {
-      eventKey: spec.key, direction: "flat", probability: 0.5, expectedMove1m: 0, z, basis: useHistory ? "history" : "prior",
+      eventKey: spec.key, direction, side: l.sign > 0 ? "buy" : "sell", confidence: "low", reason: l.reason,
+      probability: l.probability, expectedMove1m: null, z, basis: useHistory ? "history" : "prior",
       reversalRisk: stats?.reversalRate ?? null,
-      summary: `${spec.name} in line with forecast: no directional edge; expect two-way chop.`,
+      summary: `${spec.name} ${actual} vs ${forecast} forecast (near in line) → ${l.sign > 0 ? "BUY" : "SELL"} lean, ${Math.round(l.probability * 100)}%: ${l.reason}. Low confidence; size down.`,
     };
   }
   const size = Math.min(Math.abs(z), 3);
@@ -206,13 +260,16 @@ export function callReaction(spec: EventSpec, actual: number, forecast: number, 
   return {
     eventKey: spec.key,
     direction,
+    side: sign > 0 ? "buy" : "sell",
+    confidence: probability >= 0.65 ? "high" : probability >= 0.57 ? "medium" : "low",
+    reason: `${z > 0 ? "beat" : "miss"} of ${Math.abs(z).toFixed(1)}σ is ${usd}`,
     probability,
     expectedMove1m: expected,
     z,
     basis: useHistory ? "history" : "prior",
     reversalRisk: stats?.reversalRate ?? null,
     summary:
-      `${spec.name} ${actual} vs ${forecast} forecast (${z > 0 ? "+" : ""}${z.toFixed(1)}σ, ${usd}) → XAUUSD first minute ${direction.toUpperCase()} ` +
+      `${spec.name} ${actual} vs ${forecast} forecast (${z > 0 ? "+" : ""}${z.toFixed(1)}σ, ${usd}) → ${sign > 0 ? "BUY" : "SELL"} XAUUSD, first minute ${direction.toUpperCase()} ` +
       `${Math.round(probability * 100)}%${useHistory ? ` (from ${stats!.samples} past releases)` : " (prior; not enough history yet)"}` +
       (stats?.reversalRate != null ? `; ${Math.round(stats.reversalRate * 100)}% of past moves reversed within 15m` : ""),
   };
@@ -225,7 +282,12 @@ export interface Scenario {
 }
 
 /** Pre-release playbook: what the call would be for a range of prints. */
-export function scenarios(spec: EventSpec, forecast: number, stats?: ReactionStats): Scenario[] {
+export function scenarios(
+  spec: EventSpec,
+  forecast: number,
+  stats?: ReactionStats,
+  extra: { previous?: number | null; context?: PreReleaseContext } = {},
+): Scenario[] {
   const unit = stats?.surpriseStd ?? spec.typicalSurprise;
   const round = (x: number) => Number(x.toPrecision(4));
   return [
@@ -234,5 +296,5 @@ export function scenarios(spec: EventSpec, forecast: number, stats?: ReactionSta
     { label: "In line", actual: forecast },
     { label: "Beat", actual: round(forecast + unit) },
     { label: "Big beat", actual: round(forecast + 2 * unit) },
-  ].map((s) => ({ ...s, call: callReaction(spec, s.actual, forecast, stats) }));
+  ].map((s) => ({ ...s, call: callReaction(spec, s.actual, forecast, stats, extra) }));
 }

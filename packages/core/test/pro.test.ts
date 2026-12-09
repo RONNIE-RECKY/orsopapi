@@ -7,6 +7,7 @@ import {
   measureReaction,
   parseValue,
   reactionStats,
+  preReleaseContext,
   scenarios,
   simulateCandles,
   specFor,
@@ -97,7 +98,10 @@ describe("news engine", () => {
     const nfp = specFor("Non-Farm Payrolls")!;
     expect(callReaction(nfp, 300, 150).direction).toBe("down");
     expect(callReaction(nfp, 50, 150).direction).toBe("up");
-    expect(callReaction(nfp, 155, 150).direction).toBe("flat");
+    // Near in line: still a side, at low confidence.
+    const near = callReaction(nfp, 155, 150);
+    expect(near.side).toBe("sell");
+    expect(near.confidence).toBe("low");
     const claims = specFor("Unemployment Claims")!;
     expect(callReaction(claims, 260, 220).direction).toBe("up"); // more claims = weaker USD
     const big = callReaction(nfp, 350, 150).probability;
@@ -127,7 +131,26 @@ describe("news engine", () => {
     expect(call.basis).toBe("history");
     expect(call.direction).toBe("down");
     expect(call.probability).toBeGreaterThan(0.6);
-    expect(scenarios(nfp, 150, stats).map((s) => s.call.direction)).toEqual(["up", "up", "flat", "down", "down"]);
+    expect(scenarios(nfp, 150, stats).map((s) => s.call.direction)).toEqual(["up", "up", "up", "down", "down"]);
+  });
+
+  it("always picks buy or sell on an in-line print, from pre-release context", () => {
+    const fed = specFor("Federal Funds Rate")!;
+    // Run-up of 2 ATR into the release: fade it.
+    expect(callReaction(fed, 4.25, 4.25, undefined, { context: { driftAtr: 2, trend: "bullish" } })).toMatchObject({ side: "sell", confidence: "low" });
+    expect(callReaction(fed, 4.25, 4.25, undefined, { context: { driftAtr: -2, trend: null } }).side).toBe("buy");
+    // Quiet tape: follow the 15m trend.
+    expect(callReaction(fed, 4.25, 4.25, undefined, { context: { driftAtr: 0.4, trend: "bearish" } }).side).toBe("sell");
+    // Nothing else: a hike vs the previous rate is USD-positive.
+    const c = callReaction(fed, 4.25, 4.25, undefined, { previous: 4.0 });
+    expect(c.side).toBe("sell");
+    expect(c.probability).toBeLessThan(0.55);
+    // Real surprises outrank the lean.
+    expect(callReaction(fed, 4.0, 4.25, undefined, { context: { driftAtr: 3, trend: "bullish" } })).toMatchObject({ side: "buy", confidence: "medium" });
+
+    const t0 = 1_700_000_000 - (1_700_000_000 % 60);
+    const up: Candle[] = Array.from({ length: 40 }, (_, i) => bar(t0 + i * 60, 100 + i, 100.6 + i, 99.6 + i, 100.5 + i));
+    expect(preReleaseContext(up).driftAtr!).toBeGreaterThan(1.5);
   });
 
   it("covers the major USD releases", () => {

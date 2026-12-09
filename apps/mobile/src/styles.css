@@ -327,3 +327,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 .scenarios { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .scenarios td { padding: 4px 2px; border-bottom: 1px solid var(--border); }
 .scenarios td:nth-child(2), .scenarios td:nth-child(3) { text-align: right; }
+.call-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.side-tag { font-weight: 800; font-size: 13px; letter-spacing: 0.04em; padding: 3px 10px; border-radius: 7px; color: white; }
+.side-tag.buy { background: var(--up); }
+.side-tag.sell { background: var(--down); }
+.conf { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); margin-left: auto; }
+.conf.high { color: var(--up); }
+.conf.medium { color: #f2c94c; }

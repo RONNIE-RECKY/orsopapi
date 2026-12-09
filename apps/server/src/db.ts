@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS news_events (
   impact TEXT NOT NULL,
   forecast REAL, previous REAL, actual REAL,
   forecast_text TEXT, previous_text TEXT, actual_text TEXT,
-  released_at_ms INTEGER
+  released_at_ms INTEGER,
+  release_context TEXT
 );
 CREATE INDEX IF NOT EXISTS news_time ON news_events(time);
 CREATE TABLE IF NOT EXISTS news_reactions (
@@ -54,5 +55,8 @@ export function openDb(path: string): Db {
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  // Columns added after the first release of the schema.
+  const cols = new Set((db.prepare("PRAGMA table_info(news_events)").all() as { name: string }[]).map((c) => c.name));
+  if (!cols.has("release_context")) db.exec("ALTER TABLE news_events ADD COLUMN release_context TEXT");
   return db;
 }
