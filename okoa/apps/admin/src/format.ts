@@ -1,4 +1,12 @@
-import { DOCUMENT_CONFIG, type DocumentType, type ProviderStatus, type RequestStatus } from '@okoa/shared';
+import {
+  DOCUMENT_CONFIG,
+  type BillingStanding,
+  type DocumentType,
+  type OrderStatus,
+  type PaymentStatus,
+  type ProviderStatus,
+  type RequestStatus,
+} from '@okoa/shared';
 
 export type Tone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger' | 'info';
 
@@ -33,6 +41,45 @@ export const REQUEST_LABEL: Record<RequestStatus, string> = {
   expired: 'Expired',
 };
 
+export const ORDER_TONE: Record<OrderStatus, Tone> = {
+  placed: 'warning',
+  accepted: 'info',
+  ready: 'brand',
+  out_for_delivery: 'brand',
+  completed: 'success',
+  declined: 'danger',
+  cancelled: 'neutral',
+};
+
+export const ORDER_LABEL: Record<OrderStatus, string> = {
+  placed: 'Placed',
+  accepted: 'Accepted',
+  ready: 'Ready',
+  out_for_delivery: 'Out for delivery',
+  completed: 'Completed',
+  declined: 'Declined',
+  cancelled: 'Cancelled',
+};
+
+export const STANDING_TONE: Record<BillingStanding, Tone> = {
+  trial: 'brand',
+  active: 'success',
+  due: 'warning',
+  overdue: 'danger',
+};
+
+export const PAYMENT_TONE: Record<PaymentStatus, Tone> = {
+  pending: 'warning',
+  confirmed: 'success',
+  failed: 'danger',
+};
+
+const dateOnly = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+export function formatDate(iso: string | null | undefined) {
+  return iso ? dateOnly.format(new Date(iso)) : '—';
+}
+
 const dateTime = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
@@ -63,6 +110,10 @@ const AUDIT_LABEL: Record<string, string> = {
   'provider.reject': 'Application rejected',
   'provider.suspend': 'Suspended',
   'provider.reinstate': 'Reinstated',
+  'billing.payment_recorded': 'Payment recorded',
+  'billing.payment_confirmed': 'Payment confirmed',
+  'billing.payment_failed': 'Payment not matched',
+  'billing.adjusted': 'Balance adjusted',
 };
 
 export function auditLabel(action: string, documentType: DocumentType | null) {

@@ -1,4 +1,11 @@
-import { formatMoney, formatPhone, REQUEST_STATUSES, SERVICE_KIND_CONFIG, type RequestStatus } from '@okoa/shared';
+import {
+  formatMoney,
+  formatPhone,
+  jobTitle,
+  REQUEST_STATUSES,
+  type AdminRequestRowDTO,
+  type RequestStatus,
+} from '@okoa/shared';
 import { useSearchParams } from 'react-router';
 import { Badge, PageHeader, Pager, Spinner } from '../components/ui';
 import { formatDateTime, REQUEST_LABEL, REQUEST_TONE } from '../format';
@@ -59,7 +66,8 @@ export function Requests() {
                   <th>Driver</th>
                   <th>Provider</th>
                   <th>Pickup</th>
-                  <th style={{ textAlign: 'right' }}>Amount</th>
+                  <th style={{ textAlign: 'right' }}>Price</th>
+                  <th style={{ textAlign: 'right' }}>Fee</th>
                   <th>Created</th>
                 </tr>
               </thead>
@@ -67,8 +75,8 @@ export function Requests() {
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <div className="cell-title">{r.code}</div>
-                      <div className="muted small">{SERVICE_KIND_CONFIG[r.service].label}</div>
+                      <div className="cell-title nowrap">{r.code}</div>
+                      <div className="muted small">{jobTitle(r.job)}</div>
                     </td>
                     <td>
                       <Badge tone={REQUEST_TONE[r.status]}>{REQUEST_LABEL[r.status]}</Badge>
@@ -79,13 +87,10 @@ export function Requests() {
                       {r.pickupAddress ?? 'Pinned location'}
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      {r.finalAmount !== null ? (
-                        formatMoney(r.finalAmount, 'UGX')
-                      ) : r.estimate !== null ? (
-                        <span className="muted">~{formatMoney(r.estimate, 'UGX')}</span>
-                      ) : (
-                        '—'
-                      )}
+                      <PriceCell row={r} />
+                    </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {r.serviceFee ? formatMoney(r.serviceFee, 'UGX') : <span className="muted">—</span>}
                     </td>
                     <td className="muted" style={{ whiteSpace: 'nowrap' }}>
                       {formatDateTime(r.createdAt)}
@@ -106,5 +111,18 @@ export function Requests() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Final amount once done; otherwise the locked or estimated price, marked as such. */
+function PriceCell({ row }: { row: AdminRequestRowDTO }) {
+  if (row.finalAmount !== null) return <>{formatMoney(row.finalAmount, 'UGX')}</>;
+  if (row.price === null) return <>—</>;
+  const assigned = row.status !== 'searching' && row.status !== 'expired' && row.status !== 'cancelled';
+  const label = row.pricingMode === 'estimate' ? 'call-out' : assigned ? 'fixed' : 'from';
+  return (
+    <span className="muted">
+      {formatMoney(row.price, 'UGX')} <span className="small">· {label}</span>
+    </span>
   );
 }

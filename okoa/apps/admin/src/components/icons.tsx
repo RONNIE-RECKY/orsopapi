@@ -69,3 +69,25 @@ export const ExternalIcon = (p: IconProps) => (
     <path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
   </svg>
 );
+
+export const MapIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5L9 4Z" />
+    <path d="M9 4v13.5M15 6.5V20" />
+  </svg>
+);
+
+export const CartIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.1" />
+    <circle cx="9.5" cy="19.5" r="1.3" />
+    <circle cx="17" cy="19.5" r="1.3" />
+  </svg>
+);
+
+export const WalletIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4h-12A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V8.5A1.5 1.5 0 0 0 18.5 7H6" />
+    <path d="M16 13.5h.01" />
+  </svg>
+);

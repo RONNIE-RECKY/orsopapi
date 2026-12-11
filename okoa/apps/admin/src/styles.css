@@ -261,6 +261,11 @@ p {
   letter-spacing: -0.02em;
 }
 
+.stat .value.money {
+  font-size: 22px;
+  line-height: 34px;
+}
+
 .stat.highlight {
   border-color: var(--brand);
   background: linear-gradient(180deg, var(--brand-soft), #fff 70%);
@@ -721,4 +726,63 @@ textarea.input:focus {
   .main {
     padding: 20px 16px 40px;
   }
+}
+
+/* ---------- Live map ---------- */
+
+.live-map {
+  height: 560px;
+  width: 100%;
+}
+
+.live-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 512px;
+  overflow-y: auto;
+}
+
+.live-list li {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.live-list li:last-child {
+  border-bottom: none;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.ledger {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ledger li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ledger li > span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.nowrap {
+  white-space: nowrap;
 }

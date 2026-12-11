@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from 'react-router';
 import { signOut, useSession } from '../api';
 import { useStats } from '../queries';
-import { GridIcon, PinIcon, RouteIcon, ShieldIcon, StoreIcon } from './icons';
+import { CartIcon, GridIcon, MapIcon, PinIcon, RouteIcon, ShieldIcon, StoreIcon, WalletIcon } from './icons';
 
 export function Layout() {
   const session = useSession();
@@ -29,8 +29,17 @@ export function Layout() {
           <NavLink to="/providers">
             <StoreIcon /> Providers
           </NavLink>
+          <NavLink to="/live">
+            <MapIcon /> Live map
+          </NavLink>
           <NavLink to="/requests">
             <RouteIcon /> Requests
+          </NavLink>
+          <NavLink to="/orders">
+            <CartIcon /> Shop orders
+          </NavLink>
+          <NavLink to="/billing">
+            <WalletIcon /> Billing
           </NavLink>
         </nav>
         {staff ? (

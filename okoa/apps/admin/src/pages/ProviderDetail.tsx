@@ -1,20 +1,44 @@
 import {
+  BILLING_STANDING_LABEL,
+  CHARGE_KIND_LABEL,
   DOCUMENT_CONFIG,
   formatMoney,
   formatPhone,
+  hasRate,
+  JOB_TYPE_CONFIG,
+  PAYMENT_METHOD_LABEL,
+  PAYMENT_METHODS,
+  PROVIDER_RATE_KEYS,
   PROVIDER_STATUS_LABEL,
   PROVIDER_TYPE_CONFIG,
+  RATE_FIELD_CONFIG,
   type AdminProviderDetailDTO,
+  type PaymentMethod,
   type ProviderDocumentDTO,
   type RequirementDTO,
 } from '@okoa/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { ApiError, errorMessage } from '../api';
+import { ApiError, errorMessage, useSession } from '../api';
 import { BackIcon, ExternalIcon } from '../components/icons';
 import { Badge, Loading, Notice, PageHeader } from '../components/ui';
-import { auditLabel, formatDateTime, PROVIDER_TONE, type Tone } from '../format';
-import { useDecide, useProvider, useReviewDocument, type Decision } from '../queries';
+import {
+  auditLabel,
+  formatDate,
+  formatDateTime,
+  PAYMENT_TONE,
+  PROVIDER_TONE,
+  STANDING_TONE,
+  type Tone,
+} from '../format';
+import {
+  useAdjustBalance,
+  useDecide,
+  useProvider,
+  useRecordPayment,
+  useReviewDocument,
+  type Decision,
+} from '../queries';
 
 export function ProviderDetail() {
   const { id = '' } = useParams();
@@ -60,7 +84,9 @@ export function ProviderDetail() {
 
         <div className="stack" style={{ gap: 20 }}>
           <DecisionPanel provider={provider} />
+          {provider.billing ? <BillingPanel provider={provider} /> : null}
           <BusinessFacts provider={provider} />
+          <PricesPanel provider={provider} />
           <ReviewChecklist />
           <AuditTrail provider={provider} />
         </div>
@@ -475,6 +501,285 @@ function BusinessFacts({ provider }: { provider: AdminProviderDetailDTO }) {
           <dt>Joined</dt>
           <dd>{formatDateTime(provider.createdAt)}</dd>
         </dl>
+      </div>
+    </div>
+  );
+}
+
+function PricesPanel({ provider }: { provider: AdminProviderDetailDTO }) {
+  const keys = PROVIDER_RATE_KEYS[provider.type];
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h2>Prices</h2>
+        <span className="muted small">Set by the partner</span>
+      </div>
+      <div className="card-body stack" style={{ gap: 12 }}>
+        <dl className="facts">
+          {keys.map((k) => (
+            <div key={k} style={{ display: 'contents' }}>
+              <dt>{RATE_FIELD_CONFIG[k].label}</dt>
+              <dd>
+                {hasRate(provider.rates, k) ? (
+                  <>
+                    {formatMoney(provider.rates[k]!, 'UGX')}
+                    {RATE_FIELD_CONFIG[k].unit ? ` ${RATE_FIELD_CONFIG[k].unit}` : ''}
+                  </>
+                ) : (
+                  <span className="muted">Not set</span>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div>
+          <div className="muted small" style={{ marginBottom: 6 }}>
+            Receives offers for
+          </div>
+          {provider.pricedJobs.length ? (
+            provider.pricedJobs.map((j) => (
+              <span key={j} className="tag">
+                {JOB_TYPE_CONFIG[j].label}
+              </span>
+            ))
+          ) : (
+            <span className="muted small">No jobs yet: nothing is priced.</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type BillingAction = 'payment' | 'adjustment' | null;
+
+function BillingPanel({ provider }: { provider: AdminProviderDetailDTO }) {
+  const session = useSession();
+  const isAdmin = session.status === 'signedIn' && session.staff.role === 'admin';
+  const billing = provider.billing!;
+  const [action, setAction] = useState<BillingAction>(null);
+  const recent = [
+    ...billing.charges.slice(0, 5).map((c) => ({
+      id: c.id,
+      at: c.createdAt,
+      label: c.description || CHARGE_KIND_LABEL[c.kind],
+      amount: c.amount,
+      badge: null as null | { tone: Tone; text: string },
+    })),
+    ...billing.payments.slice(0, 5).map((p) => ({
+      id: p.id,
+      at: p.createdAt,
+      label: `${PAYMENT_METHOD_LABEL[p.method]} payment · ${p.reference}`,
+      amount: -p.amount,
+      badge: { tone: PAYMENT_TONE[p.status], text: p.status },
+    })),
+  ]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 6);
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h2>Billing</h2>
+        <Badge tone={STANDING_TONE[billing.standing]}>{BILLING_STANDING_LABEL[billing.standing]}</Badge>
+      </div>
+      <div className="card-body stack" style={{ gap: 14 }}>
+        <div>
+          <div className="muted small">{billing.balance < 0 ? 'Credit' : 'Balance owed'}</div>
+          <div style={{ fontSize: 22, fontWeight: 700 }}>
+            {formatMoney(Math.abs(billing.balance), billing.plan.currency)}
+          </div>
+        </div>
+        <dl className="facts">
+          <dt>Free trial</dt>
+          <dd>{billing.trialEndsAt ? `Until ${formatDate(billing.trialEndsAt)}` : '—'}</dd>
+          <dt>Next renewal</dt>
+          <dd>{formatDate(billing.nextRenewalAt)}</dd>
+          {billing.payBy ? (
+            <>
+              <dt>Pay by</dt>
+              <dd>{formatDate(billing.payBy)}</dd>
+            </>
+          ) : null}
+          <dt>Fees this month</dt>
+          <dd>{formatMoney(billing.feesThisMonth, billing.plan.currency)}</dd>
+          <dt>Pays with ref.</dt>
+          <dd>{billing.instructions.accountReference}</dd>
+        </dl>
+
+        {recent.length ? (
+          <ul className="ledger">
+            {recent.map((r) => (
+              <li key={r.id}>
+                <div>
+                  <div className="small">{r.label}</div>
+                  <div className="muted small">
+                    {formatDate(r.at)} {r.badge ? <Badge tone={r.badge.tone}>{r.badge.text}</Badge> : null}
+                  </div>
+                </div>
+                <span className="small" style={{ color: r.amount < 0 ? 'var(--success)' : undefined }}>
+                  {r.amount < 0 ? '−' : ''}
+                  {formatMoney(Math.abs(r.amount), billing.plan.currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {action === 'payment' ? (
+          <RecordPayment providerId={provider.id} onDone={() => setAction(null)} />
+        ) : action === 'adjustment' ? (
+          <Adjust providerId={provider.id} onDone={() => setAction(null)} />
+        ) : (
+          <div className="row">
+            <button className="btn small" onClick={() => setAction('payment')}>
+              Record a payment
+            </button>
+            {isAdmin ? (
+              <button className="btn small" onClick={() => setAction('adjustment')}>
+                Adjust balance
+              </button>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RecordPayment({ providerId, onDone }: { providerId: string; onDone: () => void }) {
+  const record = useRecordPayment(providerId);
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState<PaymentMethod>('mobile_money');
+  const [reference, setReference] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const value = Number(amount.replace(/[^\d]/g, ''));
+
+  async function save() {
+    setError(null);
+    try {
+      await record.mutateAsync({ amount: value, method, reference: reference.trim(), note: note.trim() || null });
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <strong>Record a payment received</strong>
+      <div className="field">
+        <label htmlFor="pay-amount">Amount (UGX)</label>
+        <input
+          id="pay-amount"
+          className="input"
+          inputMode="numeric"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="pay-method">Method</label>
+        <select
+          id="pay-method"
+          className="select"
+          value={method}
+          onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+        >
+          {PAYMENT_METHODS.map((m) => (
+            <option key={m} value={m}>
+              {PAYMENT_METHOD_LABEL[m]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="pay-ref">Transaction reference</label>
+        <input id="pay-ref" className="input" value={reference} onChange={(e) => setReference(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="pay-note">Note (optional)</label>
+        <input id="pay-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} />
+      </div>
+      {error ? <Notice tone="danger" title={error} /> : null}
+      <div className="row">
+        <button className="btn small" onClick={onDone}>
+          Cancel
+        </button>
+        <button
+          className="btn small success"
+          disabled={value < 100 || reference.trim().length < 3 || record.isPending}
+          onClick={() => void save()}
+        >
+          Record payment
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Adjust({ providerId, onDone }: { providerId: string; onDone: () => void }) {
+  const adjust = useAdjustBalance(providerId);
+  const [amount, setAmount] = useState('');
+  const [credit, setCredit] = useState(true);
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const value = Number(amount.replace(/[^\d]/g, ''));
+
+  async function save() {
+    setError(null);
+    try {
+      await adjust.mutateAsync({ amount: credit ? -value : value, description: description.trim() });
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <strong>Adjust balance</strong>
+      <div className="row">
+        <label className="row small">
+          <input type="radio" checked={credit} onChange={() => setCredit(true)} /> Credit the partner
+        </label>
+        <label className="row small">
+          <input type="radio" checked={!credit} onChange={() => setCredit(false)} /> Add a charge
+        </label>
+      </div>
+      <div className="field">
+        <label htmlFor="adj-amount">Amount (UGX)</label>
+        <input
+          id="adj-amount"
+          className="input"
+          inputMode="numeric"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="adj-desc">Reason, shown to the partner</label>
+        <input
+          id="adj-desc"
+          className="input"
+          placeholder="e.g. Refund of fee on cancelled job OK-4821"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </div>
+      {error ? <Notice tone="danger" title={error} /> : null}
+      <div className="row">
+        <button className="btn small" onClick={onDone}>
+          Cancel
+        </button>
+        <button
+          className="btn small primary"
+          disabled={!value || description.trim().length < 3 || adjust.isPending}
+          onClick={() => void save()}
+        >
+          Save adjustment
+        </button>
       </div>
     </div>
   );

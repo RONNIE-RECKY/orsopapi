@@ -6,9 +6,7 @@ import { Layout } from './components/Layout';
 import { Loading } from './components/ui';
 import { Login } from './pages/Login';
 import { Overview } from './pages/Overview';
-import { ProviderDetail } from './pages/ProviderDetail';
 import { Providers } from './pages/Providers';
-import { Requests } from './pages/Requests';
 
 const router = createBrowserRouter([
   {
@@ -17,8 +15,15 @@ const router = createBrowserRouter([
       { index: true, element: <Overview /> },
       { path: 'verification', element: <Providers queue /> },
       { path: 'providers', element: <Providers /> },
-      { path: 'providers/:id', element: <ProviderDetail /> },
-      { path: 'requests', element: <Requests /> },
+      // Other pages load on first visit; the live map in particular pulls in Leaflet.
+      {
+        path: 'providers/:id',
+        lazy: async () => ({ Component: (await import('./pages/ProviderDetail')).ProviderDetail }),
+      },
+      { path: 'live', lazy: async () => ({ Component: (await import('./pages/Live')).Live }) },
+      { path: 'requests', lazy: async () => ({ Component: (await import('./pages/Requests')).Requests }) },
+      { path: 'orders', lazy: async () => ({ Component: (await import('./pages/Orders')).Orders }) },
+      { path: 'billing', lazy: async () => ({ Component: (await import('./pages/Billing')).Billing }) },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

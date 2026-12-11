@@ -1,4 +1,4 @@
-import { PROVIDER_TYPE_CONFIG, PROVIDER_TYPES } from '@okoa/shared';
+import { formatMoney, PROVIDER_TYPE_CONFIG, PROVIDER_TYPES } from '@okoa/shared';
 import { Link } from 'react-router';
 import { Loading, PageHeader } from '../components/ui';
 import { useProviders, useStats } from '../queries';
@@ -18,18 +18,25 @@ export function Overview() {
     { label: 'Active requests', value: s.activeRequests, to: '/requests' },
     { label: 'Completed today', value: s.completedToday, to: '/requests?status=completed' },
     { label: 'Registered drivers', value: s.customers },
+    { label: 'Open shop orders', value: s.openOrders, to: '/orders' },
+    { label: 'Fees earned this month', value: s.feesThisMonth, money: true, to: '/billing' },
+    { label: 'Owed by partners', value: s.outstandingBalance, money: true, to: '/billing' },
   ];
 
   return (
     <div className="stack" style={{ gap: 24 }}>
-      <PageHeader title="Overview" subtitle="Live view of partners and roadside requests." />
+      <PageHeader title="Overview" subtitle="Partners, roadside requests, shop orders and billing at a glance." />
 
       <div className="grid-stats">
         {tiles.map((t) => {
           const body = (
             <>
               <span className="muted">{t.label}</span>
-              <span className="value">{t.value.toLocaleString()}</span>
+              {'money' in t && t.money ? (
+                <span className="value money">{formatMoney(t.value, 'UGX')}</span>
+              ) : (
+                <span className="value">{t.value.toLocaleString()}</span>
+              )}
             </>
           );
           return t.to ? (
