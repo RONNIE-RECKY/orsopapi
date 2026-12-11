@@ -1,7 +1,15 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { ProviderType, SessionDTO } from '@okoa/shared';
+import {
+  PROVIDER_RATE_KEYS,
+  TYPICAL_FUEL_PRICES,
+  TYPICAL_RATES,
+  type FuelPrices,
+  type ProviderType,
+  type RateCard,
+  type SessionDTO,
+} from '@okoa/shared';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import { sql } from 'drizzle-orm';
 import { buildApp } from '../src/app';
@@ -75,8 +83,9 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<T
 
 export async function resetDatabase(app: FastifyInstance) {
   await app.ctx.db.execute(sql`
-    truncate table audit_logs, ratings, request_events, request_offers, service_requests,
-      provider_documents, providers, push_tokens, vehicles, sessions, otp_codes, staff, users
+    truncate table audit_logs, billing_payments, billing_charges, orders, catalog_items, ratings,
+      request_events, request_offers, service_requests, provider_documents, providers, push_tokens,
+      vehicles, sessions, otp_codes, staff, users
     restart identity cascade
   `);
 }
@@ -113,10 +122,24 @@ export async function createStaff(t: TestApp, email = 'reviewer@example.com', pa
   return res.body.accessToken as string;
 }
 
+/** Typical market prices for every rate this kind of business sets. */
+export function typicalRatesFor(type: ProviderType): RateCard {
+  return Object.fromEntries(PROVIDER_RATE_KEYS[type].map((k) => [k, TYPICAL_RATES[k]]));
+}
+
 /** An approved, online provider whose owner can sign in with `phone`. */
 export async function seedProvider(
   t: TestApp,
-  opts: { phone: string; type: ProviderType; lat: number; lng: number; online?: boolean; name?: string },
+  opts: {
+    phone: string;
+    type: ProviderType;
+    lat: number;
+    lng: number;
+    online?: boolean;
+    name?: string;
+    rates?: RateCard;
+    fuelPrices?: FuelPrices;
+  },
 ) {
   const session = await signIn(t, opts.phone, opts.name ?? 'Provider Owner');
   const [provider] = await t.app.ctx.db
@@ -133,6 +156,8 @@ export async function seedProvider(
       isOnline: opts.online ?? true,
       lastSeenAt: new Date(),
       services: ['Diagnostics'],
+      rates: opts.rates ?? typicalRatesFor(opts.type),
+      fuelPrices: opts.fuelPrices ?? (opts.type === 'fuel_station' ? TYPICAL_FUEL_PRICES : null),
     })
     .returning();
   return { session, provider: provider! };

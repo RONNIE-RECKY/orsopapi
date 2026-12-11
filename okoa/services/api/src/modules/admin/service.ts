@@ -1,7 +1,11 @@
 import {
+  ACTIVE_REQUEST_STATUSES,
+  ASSIGNED_REQUEST_STATUSES,
+  OPEN_ORDER_STATUSES,
   PROVIDER_STATUS_LABEL,
   PROVIDER_TYPES,
   type AdminProviderDetailDTO,
+  type LiveMapDTO,
   type AdminProviderRowDTO,
   type AdminRequestRowDTO,
   type AdminStatsDTO,
@@ -12,12 +16,25 @@ import {
   type RequestStatus,
   type StaffSessionDTO,
 } from '@okoa/shared';
-import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import type { AppContext } from '../../context';
-import { auditLogs, providerDocuments, providers, serviceRequests, staff, users, type Provider } from '../../db/schema';
+import {
+  auditLogs,
+  billingCharges,
+  orders,
+  providerDocuments,
+  providers,
+  serviceRequests,
+  staff,
+  users,
+  type Provider,
+} from '../../db/schema';
 import { hashPassword, randomToken, verifyPassword } from '../../lib/crypto';
 import { AppError, conflict, notFound, unauthorized } from '../../lib/errors';
+import { startOfMonth } from '../../lib/time';
 import type { AuthService } from '../auth/service';
+import type { BillingService } from '../billing/service';
+import type { OrderService } from '../shop/orders';
 import { currentDocuments, requirementsFor, toProfileDTO } from '../providers/mappers';
 
 type Decision = 'approve' | 'request_changes' | 'reject' | 'suspend' | 'reinstate';
@@ -48,6 +65,8 @@ export class AdminService {
   constructor(
     private readonly ctx: AppContext,
     private readonly auth: AuthService,
+    readonly billing: BillingService,
+    readonly orders: OrderService,
   ) {}
 
   async login(email: string, password: string, userAgent?: string): Promise<StaffSessionDTO> {
@@ -68,29 +87,39 @@ export class AdminService {
 
   async stats(): Promise<AdminStatsDTO> {
     const { db } = this.ctx;
-    const [byStatus, byType, [active], [completed], [customers], [online]] = await Promise.all([
-      db.select({ status: providers.status, n: count() }).from(providers).groupBy(providers.status),
-      db
-        .select({ type: providers.type, n: count() })
-        .from(providers)
-        .where(eq(providers.status, 'approved'))
-        .groupBy(providers.type),
-      db
-        .select({ n: count() })
-        .from(serviceRequests)
-        .where(inArray(serviceRequests.status, ['searching', 'accepted', 'en_route', 'arrived', 'in_progress'])),
-      db
-        .select({ n: count() })
-        .from(serviceRequests)
-        .where(
-          and(eq(serviceRequests.status, 'completed'), sql`${serviceRequests.completedAt} >= date_trunc('day', now())`),
-        ),
-      db.select({ n: count() }).from(users),
-      db
-        .select({ n: count() })
-        .from(providers)
-        .where(and(eq(providers.isOnline, true), sql`${providers.lastSeenAt} > now() - interval '3 minutes'`)),
-    ]);
+    const [byStatus, byType, [active], [completed], [customers], [online], [openOrders], [fees], overview] =
+      await Promise.all([
+        db.select({ status: providers.status, n: count() }).from(providers).groupBy(providers.status),
+        db
+          .select({ type: providers.type, n: count() })
+          .from(providers)
+          .where(eq(providers.status, 'approved'))
+          .groupBy(providers.type),
+        db
+          .select({ n: count() })
+          .from(serviceRequests)
+          .where(inArray(serviceRequests.status, ['searching', 'accepted', 'en_route', 'arrived', 'in_progress'])),
+        db
+          .select({ n: count() })
+          .from(serviceRequests)
+          .where(
+            and(
+              eq(serviceRequests.status, 'completed'),
+              sql`${serviceRequests.completedAt} >= date_trunc('day', now())`,
+            ),
+          ),
+        db.select({ n: count() }).from(users),
+        db
+          .select({ n: count() })
+          .from(providers)
+          .where(and(eq(providers.isOnline, true), sql`${providers.lastSeenAt} > now() - interval '3 minutes'`)),
+        db.select({ n: count() }).from(orders).where(inArray(orders.status, OPEN_ORDER_STATUSES)),
+        db
+          .select({ n: sql<number>`coalesce(sum(${billingCharges.amount}), 0)::int` })
+          .from(billingCharges)
+          .where(and(eq(billingCharges.kind, 'service_fee'), gte(billingCharges.createdAt, startOfMonth()))),
+        this.billing.overview(),
+      ]);
 
     const statusCount = (s: ProviderStatus) => byStatus.find((r) => r.status === s)?.n ?? 0;
     const providersByType = Object.fromEntries(
@@ -104,6 +133,9 @@ export class AdminService {
       activeRequests: active?.n ?? 0,
       completedToday: completed?.n ?? 0,
       customers: customers?.n ?? 0,
+      openOrders: openOrders?.n ?? 0,
+      feesThisMonth: fees?.n ?? 0,
+      outstandingBalance: overview.outstanding,
       providersByType,
     };
   }
@@ -185,8 +217,10 @@ export class AdminService {
         .limit(50),
     ]);
 
+    const billed = provider.trialEndsAt !== null || provider.status === 'approved' || provider.status === 'suspended';
     return {
       ...(await toProfileDTO(provider, docs, storage)),
+      billing: billed ? await this.billing.summary(provider) : null,
       ownerId: provider.ownerId,
       ownerPhone: owner?.phone ?? '',
       audit: audit.map(({ log, staffName }) => ({
@@ -268,15 +302,26 @@ export class AdminService {
       }
     }
 
+    const now = new Date();
+    // The free trial starts the first time a business is approved. A reinstated
+    // business is not billed for the months it was suspended.
+    const billingStart =
+      decision === 'approve' && !provider.trialEndsAt
+        ? this.billing.trialFields(now)
+        : decision === 'reinstate' && provider.billingRenewsAt && provider.billingRenewsAt < now
+          ? { billingRenewsAt: now }
+          : {};
+
     await db.transaction(async (tx) => {
       await tx
         .update(providers)
         .set({
           status: rule.to,
           statusReason: decision === 'approve' || decision === 'reinstate' ? null : reason,
-          reviewedAt: new Date(),
+          reviewedAt: now,
           reviewedBy: staffId,
           ...(decision === 'suspend' ? { isOnline: false } : {}),
+          ...billingStart,
         })
         .where(eq(providers.id, providerId));
       await tx.insert(auditLogs).values({
@@ -322,16 +367,80 @@ export class AdminService {
         code: r.code,
         service: r.service,
         status: r.status,
+        job: r.job,
+        pricingMode: r.pricingMode,
         customerPhone,
         providerName,
         pickupAddress: r.pickupAddress,
-        estimate: r.estimate?.amount ?? null,
+        price: r.quote?.amount ?? r.estimate?.low ?? null,
         finalAmount: r.finalAmount,
+        serviceFee: r.serviceFee,
         createdAt: r.createdAt.toISOString(),
       })),
       total: total?.n ?? 0,
       page: q.page,
       pageSize: q.pageSize,
+    };
+  }
+
+  /** Where partners and open requests are right now, for the operations map. */
+  async live(): Promise<LiveMapDTO> {
+    const { db, config } = this.ctx;
+    const staleAfter = new Date(Date.now() - config.dispatch.providerStaleSeconds * 1000);
+    const assigned = sql.raw(ASSIGNED_REQUEST_STATUSES.map((s) => `'${s}'`).join(', '));
+
+    const [online, open] = await Promise.all([
+      db
+        .select({
+          provider: providers,
+          jobCode: sql<
+            string | null
+          >`(select r.code from ${serviceRequests} r where r.provider_id = ${providers.id} and r.status in (${assigned}) limit 1)`,
+        })
+        .from(providers)
+        .where(
+          and(
+            eq(providers.status, 'approved'),
+            eq(providers.isOnline, true),
+            isNotNull(providers.liveLocation),
+            gt(providers.lastSeenAt, staleAfter),
+          ),
+        )
+        .limit(500),
+      db
+        .select({ r: serviceRequests, providerName: providers.businessName })
+        .from(serviceRequests)
+        .leftJoin(providers, eq(providers.id, serviceRequests.providerId))
+        .where(inArray(serviceRequests.status, ACTIVE_REQUEST_STATUSES))
+        .orderBy(desc(serviceRequests.createdAt))
+        .limit(200),
+    ]);
+
+    return {
+      providers: online.map(({ provider: p, jobCode }) => ({
+        id: p.id,
+        businessName: p.businessName,
+        type: p.type,
+        state: jobCode ? 'on_job' : 'available',
+        location: p.liveLocation!,
+        lastSeenAt: p.lastSeenAt?.toISOString() ?? null,
+        jobCode,
+      })),
+      requests: open.map(({ r, providerName }) => ({
+        id: r.id,
+        code: r.code,
+        service: r.service,
+        job: r.job,
+        status: r.status,
+        pickup: r.pickup,
+        pickupAddress: r.pickupAddress,
+        dropoff: r.dropoff,
+        customerLocation: r.customerLocation,
+        providerId: r.providerId,
+        providerName,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      generatedAt: new Date().toISOString(),
     };
   }
 }

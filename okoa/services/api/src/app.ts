@@ -13,6 +13,7 @@ import { createStorage, type Storage } from './lib/storage';
 import { AdminService } from './modules/admin/service';
 import adminRoutes from './modules/admin/routes';
 import { AuthService } from './modules/auth/service';
+import { BillingService } from './modules/billing/service';
 import authRoutes from './modules/auth/routes';
 import meRoutes from './modules/me/routes';
 import placeRoutes from './modules/places/routes';
@@ -20,6 +21,9 @@ import { ProviderService } from './modules/providers/service';
 import providerRoutes from './modules/providers/routes';
 import { RequestService } from './modules/requests/service';
 import requestRoutes from './modules/requests/routes';
+import { CatalogService } from './modules/shop/catalog';
+import { OrderService } from './modules/shop/orders';
+import { orderRoutes, shopRoutes } from './modules/shop/routes';
 import localUploadRoutes from './modules/uploads/routes';
 import { authPlugin } from './plugins/auth';
 import { RealtimeHub } from './realtime/hub';
@@ -28,6 +32,9 @@ export interface Services {
   auth: AuthService;
   providers: ProviderService;
   requests: RequestService;
+  billing: BillingService;
+  catalog: CatalogService;
+  orders: OrderService;
   admin: AdminService;
 }
 
@@ -87,14 +94,24 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   if (config.rateLimitEnabled) {
     await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
   }
-  await app.register(authPlugin, { secret: config.jwtSecret, accessTtl: config.accessTokenTtl });
+  await app.register(authPlugin, {
+    secret: config.jwtSecret,
+    accessTtl: config.accessTokenTtl,
+    issuer: config.jwtIssuer,
+    audience: config.jwtAudience,
+  });
 
   const auth = new AuthService(ctx, (payload) => app.jwt.sign(payload));
+  const billing = new BillingService(ctx);
+  const orders = new OrderService(ctx, billing);
   const services: Services = {
     auth,
     providers: new ProviderService(ctx),
-    requests: new RequestService(ctx),
-    admin: new AdminService(ctx, auth),
+    requests: new RequestService(ctx, billing),
+    billing,
+    catalog: new CatalogService(ctx),
+    orders,
+    admin: new AdminService(ctx, auth, billing, orders),
   };
   app.decorate('services', services);
 
@@ -128,12 +145,16 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(meRoutes, { prefix: '/v1/me' });
   await app.register(placeRoutes, { prefix: '/v1/places' });
   await app.register(requestRoutes, { prefix: '/v1/requests' });
+  await app.register(shopRoutes, { prefix: '/v1/shop' });
+  await app.register(orderRoutes, { prefix: '/v1/orders' });
   await app.register(providerRoutes, { prefix: '/v1/provider' });
   await app.register(adminRoutes, { prefix: '/v1/admin' });
   await app.register(localUploadRoutes, { prefix: '/uploads/local' });
 
   app.addHook('onClose', async () => {
     services.requests.dispatcher.stop();
+    services.billing.stop();
+    services.orders.stop();
     await pool?.end();
   });
 

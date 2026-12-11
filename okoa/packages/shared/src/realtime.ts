@@ -1,4 +1,4 @@
-import type { OfferDTO, ServiceRequestDTO } from './dto';
+import type { OfferDTO, OrderDTO, ServiceRequestDTO } from './dto';
 import type { ProviderStatus } from './providers';
 
 export interface LocationPing {
@@ -20,6 +20,7 @@ export interface ServerToClientEvents {
   'request:updated': (request: ServiceRequestDTO) => void;
   'request:location': (payload: RequestLocationEvent) => void;
   'provider:status': (payload: { status: ProviderStatus; reason: string | null }) => void;
+  'order:updated': (order: OrderDTO) => void;
 }
 
 export interface ClientToServerEvents {

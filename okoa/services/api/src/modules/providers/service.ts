@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import {
   ASSIGNED_REQUEST_STATUSES,
   EDITABLE_PROVIDER_STATUSES,
+  jobsPricedBy,
+  OPEN_ORDER_STATUSES,
   PROVIDER_TYPE_CONFIG,
   normalizePhone,
   type DocumentSubmitInput,
@@ -13,9 +15,9 @@ import {
 } from '@okoa/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { AppContext } from '../../context';
-import { auditLogs, providerDocuments, providers, serviceRequests, type Provider } from '../../db/schema';
+import { auditLogs, orders, providerDocuments, providers, serviceRequests, type Provider } from '../../db/schema';
 import { AppError, badRequest, conflict, notFound } from '../../lib/errors';
-import { requirementsFor, toProfileDTO, canSubmit } from './mappers';
+import { canSubmit, ratesOf, requirementsFor, toProfileDTO } from './mappers';
 
 const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -78,7 +80,12 @@ export class ProviderService {
       throw conflict('profile_locked', 'Your profile is being reviewed and cannot be edited right now');
     }
 
-    const patch: Partial<typeof providers.$inferInsert> = { ...input };
+    const { rates, ...fields } = input;
+    const patch: Partial<typeof providers.$inferInsert> = { ...fields };
+    if (rates) {
+      // Merge so the app can send one price at a time; null clears a price.
+      patch.rates = ratesOf({ type: provider.type, rates: { ...provider.rates, ...rates } as Provider['rates'] });
+    }
     for (const field of ['contactPhone', 'whatsapp'] as const) {
       const value = input[field];
       if (value) {
@@ -172,6 +179,12 @@ export class ProviderService {
       if (!PROVIDER_TYPE_CONFIG[provider.type].dispatchable || !provider.offersMobileService) {
         throw conflict('not_dispatchable', 'Your business does not take on-the-road jobs');
       }
+      if (jobsPricedBy(provider.type, ratesOf(provider), provider.fuelPrices ?? null).length === 0) {
+        throw conflict('no_prices', 'Set your prices before going online so customers know what they will pay');
+      }
+      if (provider.billingOverdueSince) {
+        throw conflict('billing_overdue', 'Your Okoa balance is overdue. Pay it to go online again.');
+      }
     }
     const live = location ?? provider.liveLocation ?? provider.location;
     const [updated] = await this.ctx.db
@@ -231,11 +244,17 @@ export class ProviderService {
       .from(serviceRequests)
       .where(and(eq(serviceRequests.providerId, provider.id), eq(serviceRequests.status, 'completed')));
 
+    const [open] = await this.ctx.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(orders)
+      .where(and(eq(orders.providerId, provider.id), inArray(orders.status, OPEN_ORDER_STATUSES)));
+
     return {
-      currency: 'UGX',
+      currency: this.ctx.config.billing.currency,
       earningsToday: row?.earningsToday ?? 0,
       earningsWeek: row?.earningsWeek ?? 0,
       jobsToday: row?.jobsToday ?? 0,
+      openOrders: open?.n ?? 0,
       jobsCompleted: provider.jobsCompleted,
       ratingAvg: Number(provider.ratingAvg),
       ratingCount: provider.ratingCount,

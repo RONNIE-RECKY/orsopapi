@@ -1,18 +1,31 @@
 import {
   ACTIVE_REQUEST_STATUSES,
   ASSIGNED_REQUEST_STATUSES,
+  CATALOG_CATEGORIES,
+  CATALOG_KINDS,
+  CHARGE_KINDS,
   DOCUMENT_STATUSES,
   DOCUMENT_TYPES,
+  FULFILMENTS,
   ISSUE_TYPES,
+  JOB_TYPES,
   OFFER_STATUSES,
+  ORDER_STATUSES,
+  PART_CONDITIONS,
+  PAYMENT_METHODS,
+  PAYMENT_STATUSES,
+  PRICING_MODES,
   PROVIDER_STATUSES,
   PROVIDER_TYPES,
   REQUEST_STATUSES,
   SERVICE_KINDS,
   VEHICLE_CLASSES,
-  type Estimate,
   type FuelOrder,
-  type FuelType,
+  type FuelPrices,
+  type OrderLineDTO,
+  type PriceGuide,
+  type Quote,
+  type RateCard,
   type VehicleSnapshot,
 } from '@okoa/shared';
 import { sql } from 'drizzle-orm';
@@ -51,6 +64,16 @@ export const issueType = pgEnum('issue_type', ISSUE_TYPES);
 export const requestStatus = pgEnum('request_status', REQUEST_STATUSES);
 export const offerStatus = pgEnum('offer_status', OFFER_STATUSES);
 export const vehicleClass = pgEnum('vehicle_class', VEHICLE_CLASSES);
+export const jobType = pgEnum('job_type', JOB_TYPES);
+export const pricingMode = pgEnum('pricing_mode', PRICING_MODES);
+export const catalogKind = pgEnum('catalog_kind', CATALOG_KINDS);
+export const catalogCategory = pgEnum('catalog_category', CATALOG_CATEGORIES);
+export const partCondition = pgEnum('part_condition', PART_CONDITIONS);
+export const orderStatus = pgEnum('order_status', ORDER_STATUSES);
+export const fulfilment = pgEnum('fulfilment', FULFILMENTS);
+export const chargeKind = pgEnum('charge_kind', CHARGE_KINDS);
+export const paymentMethod = pgEnum('payment_method', PAYMENT_METHODS);
+export const paymentStatus = pgEnum('payment_status', PAYMENT_STATUSES);
 export const staffRole = pgEnum('staff_role', ['reviewer', 'admin']);
 export const subjectKind = pgEnum('subject_kind', ['user', 'staff']);
 
@@ -164,8 +187,19 @@ export const providers = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
-    fuelPrices: jsonb('fuel_prices').$type<Partial<Record<FuelType, number>>>(),
+    fuelPrices: jsonb('fuel_prices').$type<FuelPrices>(),
+    rates: jsonb('rates')
+      .$type<RateCard>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     photoKey: text('photo_key'),
+
+    /** Free trial end, set when the business is first approved. */
+    trialEndsAt: ts('trial_ends_at'),
+    /** When the next monthly subscription charge is raised. */
+    billingRenewsAt: ts('billing_renews_at'),
+    /** Set while an unpaid balance is past the grace period. Overdue businesses get no work. */
+    billingOverdueSince: ts('billing_overdue_since'),
 
     isOnline: boolean('is_online').notNull().default(false),
     liveLocation: geographyPoint('live_location'),
@@ -223,6 +257,8 @@ export const serviceRequests = pgTable(
     providerId: uuid('provider_id').references(() => providers.id),
     service: serviceKind('service').notNull(),
     issue: issueType('issue'),
+    job: jobType('job').notNull().default('repair'),
+    pricingMode: pricingMode('pricing_mode').notNull().default('estimate'),
     status: requestStatus('status').notNull().default('searching'),
     notes: text('notes'),
     vehicle: jsonb('vehicle').$type<VehicleSnapshot>(),
@@ -231,8 +267,10 @@ export const serviceRequests = pgTable(
     dropoff: geographyPoint('dropoff'),
     dropoffAddress: text('dropoff_address'),
     fuel: jsonb('fuel').$type<FuelOrder>(),
-    estimate: jsonb('estimate').$type<Estimate>(),
+    estimate: jsonb('estimate').$type<PriceGuide>(),
+    quote: jsonb('quote').$type<Quote>(),
     finalAmount: integer('final_amount'),
+    serviceFee: integer('service_fee'),
     currency: text('currency').notNull().default('UGX'),
     dispatchRound: smallint('dispatch_round').notNull().default(0),
     customerLocation: geographyPoint('customer_location'),
@@ -273,6 +311,7 @@ export const requestOffers = pgTable(
       .references(() => providers.id, { onDelete: 'cascade' }),
     status: offerStatus('status').notNull().default('pending'),
     distanceM: integer('distance_m').notNull(),
+    quote: jsonb('quote').$type<Quote>(),
     round: smallint('round').notNull(),
     expiresAt: ts('expires_at').notNull(),
     respondedAt: ts('responded_at'),
@@ -325,6 +364,135 @@ export const ratings = pgTable(
   ],
 );
 
+export const catalogItems = pgTable(
+  'catalog_items',
+  {
+    id: id(),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    kind: catalogKind('kind').notNull(),
+    category: catalogCategory('category').notNull(),
+    name: text('name').notNull(),
+    description: text('description'),
+    brand: text('brand'),
+    condition: partCondition('condition'),
+    price: integer('price').notNull(),
+    currency: text('currency').notNull().default('UGX'),
+    stock: integer('stock'),
+    vehicleFit: text('vehicle_fit'),
+    durationMinutes: integer('duration_minutes'),
+    photoKey: text('photo_key'),
+    isActive: boolean('is_active').notNull().default(true),
+    /** Items are archived rather than deleted so past orders keep their history. */
+    archivedAt: ts('archived_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('catalog_items_provider_idx').on(t.providerId, t.createdAt),
+    index('catalog_items_kind_category_idx').on(t.kind, t.category),
+  ],
+);
+
+export const orders = pgTable(
+  'orders',
+  {
+    id: id(),
+    code: text('code').notNull().unique(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id),
+    status: orderStatus('status').notNull().default('placed'),
+    fulfilment: fulfilment('fulfilment').notNull(),
+    lines: jsonb('lines').$type<OrderLineDTO[]>().notNull(),
+    subtotal: integer('subtotal').notNull(),
+    deliveryFee: integer('delivery_fee').notNull().default(0),
+    total: integer('total').notNull(),
+    currency: text('currency').notNull().default('UGX'),
+    notes: text('notes'),
+    deliveryLocation: geographyPoint('delivery_location'),
+    deliveryAddress: text('delivery_address'),
+    vehicle: jsonb('vehicle').$type<VehicleSnapshot>(),
+    serviceFee: integer('service_fee'),
+    reason: text('reason'),
+    acceptedAt: ts('accepted_at'),
+    readyAt: ts('ready_at'),
+    completedAt: ts('completed_at'),
+    cancelledAt: ts('cancelled_at'),
+    cancelledBy: text('cancelled_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('orders_customer_idx').on(t.customerId, t.createdAt),
+    index('orders_provider_idx').on(t.providerId, t.status, t.createdAt),
+    index('orders_status_idx').on(t.status, t.createdAt),
+  ],
+);
+
+export const billingCharges = pgTable(
+  'billing_charges',
+  {
+    id: id(),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    kind: chargeKind('kind').notNull(),
+    /** Negative amounts are credits. */
+    amount: integer('amount').notNull(),
+    currency: text('currency').notNull().default('UGX'),
+    description: text('description').notNull(),
+    requestId: uuid('request_id').references(() => serviceRequests.id),
+    orderId: uuid('order_id').references(() => orders.id),
+    periodStart: ts('period_start'),
+    periodEnd: ts('period_end'),
+    createdBy: uuid('created_by').references(() => staff.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('billing_charges_provider_idx').on(t.providerId, t.createdAt),
+    // A job, an order and a subscription month are each billed once, however often the code runs.
+    uniqueIndex('billing_charges_request_idx')
+      .on(t.requestId)
+      .where(sql`request_id is not null`),
+    uniqueIndex('billing_charges_order_idx')
+      .on(t.orderId)
+      .where(sql`order_id is not null`),
+    uniqueIndex('billing_charges_period_idx')
+      .on(t.providerId, t.periodStart)
+      .where(sql`kind = 'subscription'`),
+  ],
+);
+
+export const billingPayments = pgTable(
+  'billing_payments',
+  {
+    id: id(),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    amount: integer('amount').notNull(),
+    currency: text('currency').notNull().default('UGX'),
+    method: paymentMethod('method').notNull(),
+    status: paymentStatus('status').notNull().default('pending'),
+    reference: text('reference').notNull(),
+    phone: text('phone'),
+    note: text('note'),
+    recordedBy: uuid('recorded_by').references(() => staff.id),
+    confirmedBy: uuid('confirmed_by').references(() => staff.id),
+    confirmedAt: ts('confirmed_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('billing_payments_provider_idx').on(t.providerId, t.createdAt),
+    index('billing_payments_status_idx').on(t.status, t.createdAt),
+  ],
+);
+
 export const auditLogs = pgTable(
   'audit_logs',
   {
@@ -347,3 +515,7 @@ export type ServiceRequest = typeof serviceRequests.$inferSelect;
 export type RequestOffer = typeof requestOffers.$inferSelect;
 export type Staff = typeof staff.$inferSelect;
 export type Vehicle = typeof vehicles.$inferSelect;
+export type CatalogItem = typeof catalogItems.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type BillingCharge = typeof billingCharges.$inferSelect;
+export type BillingPayment = typeof billingPayments.$inferSelect;

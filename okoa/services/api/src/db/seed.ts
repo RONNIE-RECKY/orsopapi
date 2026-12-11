@@ -2,11 +2,11 @@
  * Development data: an ops account plus a handful of verified businesses around
  * central Kampala so the apps have something to show. Safe to re-run.
  */
+import type { CatalogItemInput, ProviderType, RateCard } from '@okoa/shared';
 import { eq } from 'drizzle-orm';
 import { hashPassword } from '../lib/crypto';
 import { createDatabase } from './client';
-import { providers, staff, users } from './schema';
-import type { ProviderType } from '@okoa/shared';
+import { catalogItems, providers, staff, users } from './schema';
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is not set');
@@ -30,6 +30,8 @@ const businesses: {
   rating: number;
   count: number;
   fuel?: { petrol: number; diesel: number };
+  rates: RateCard;
+  catalog?: Omit<CatalogItemInput, 'photoKey' | 'isActive'>[];
 }[] = [
   {
     phone: '+256700100001',
@@ -43,6 +45,32 @@ const businesses: {
     hours: 'Mon–Sat 7:30–19:00',
     rating: 4.7,
     count: 132,
+    rates: {
+      callout: 30_000,
+      jumpStart: 25_000,
+      batteryReplacement: 360_000,
+      punctureRepair: 20_000,
+      wheelChange: 20_000,
+    },
+    catalog: [
+      {
+        kind: 'service',
+        category: 'servicing',
+        name: 'Minor service (oil, oil filter, air filter)',
+        price: 180_000,
+        durationMinutes: 90,
+        description: 'Engine oil and filters for saloons and small SUVs. Oil included.',
+      },
+      { kind: 'service', category: 'diagnostics', name: 'Computer diagnosis', price: 50_000, durationMinutes: 45 },
+      {
+        kind: 'service',
+        category: 'repairs',
+        name: 'Brake pads fitting (per axle)',
+        price: 40_000,
+        durationMinutes: 60,
+        description: 'Labour only. Bring your pads or buy them from us.',
+      },
+    ],
   },
   {
     phone: '+256700100002',
@@ -56,6 +84,18 @@ const businesses: {
     hours: 'Mon–Sat 8:00–18:00',
     rating: 4.5,
     count: 88,
+    rates: { callout: 35_000, jumpStart: 30_000, punctureRepair: 20_000 },
+    catalog: [
+      { kind: 'service', category: 'ac_service', name: 'AC regas and leak test', price: 150_000, durationMinutes: 120 },
+      {
+        kind: 'service',
+        category: 'servicing',
+        name: 'Full service',
+        price: 350_000,
+        durationMinutes: 240,
+        description: 'Oil, all filters, plugs, brake check and a 30-point inspection.',
+      },
+    ],
   },
   {
     phone: '+256700100003',
@@ -69,6 +109,7 @@ const businesses: {
     hours: '24 hours',
     rating: 4.6,
     count: 57,
+    rates: { towBase: 150_000, towPerKm: 5_000 },
   },
   {
     phone: '+256700100004',
@@ -82,6 +123,7 @@ const businesses: {
     hours: '24 hours',
     rating: 4.3,
     count: 41,
+    rates: { towBase: 130_000, towPerKm: 5_500 },
   },
   {
     phone: '+256700100005',
@@ -96,6 +138,19 @@ const businesses: {
     rating: 4.4,
     count: 210,
     fuel: { petrol: 5150, diesel: 4950 },
+    rates: { fuelDelivery: 15_000, orderDelivery: 10_000 },
+    catalog: [
+      {
+        kind: 'part',
+        category: 'filters_fluids',
+        name: 'Engine oil 10W-40, 4 L',
+        brand: 'Total',
+        condition: 'new',
+        price: 95_000,
+        stock: 24,
+      },
+      { kind: 'service', category: 'car_wash', name: 'Body wash and vacuum', price: 15_000, durationMinutes: 30 },
+    ],
   },
   {
     phone: '+256700100006',
@@ -110,6 +165,18 @@ const businesses: {
     rating: 4.2,
     count: 164,
     fuel: { petrol: 5100, diesel: 4900 },
+    rates: { fuelDelivery: 12_000 },
+    catalog: [
+      {
+        kind: 'service',
+        category: 'car_wash',
+        name: 'Full valet',
+        price: 60_000,
+        durationMinutes: 120,
+        description: 'Wash, wax, interior shampoo and engine bay.',
+      },
+      { kind: 'service', category: 'tyre_services', name: 'Wheel alignment', price: 40_000, durationMinutes: 40 },
+    ],
   },
   {
     phone: '+256700100007',
@@ -123,6 +190,59 @@ const businesses: {
     hours: 'Mon–Sat 8:00–19:00',
     rating: 4.6,
     count: 75,
+    rates: { orderDelivery: 10_000 },
+    catalog: [
+      {
+        kind: 'part',
+        category: 'brakes',
+        name: 'Brake pads, front',
+        brand: 'Bosch',
+        condition: 'new',
+        price: 85_000,
+        stock: 12,
+        vehicleFit: 'Toyota Premio, Allion 2007–2016',
+      },
+      {
+        kind: 'part',
+        category: 'batteries',
+        name: 'Battery N50 12V',
+        brand: 'Chloride Exide',
+        condition: 'new',
+        price: 340_000,
+        stock: 6,
+        vehicleFit: 'Most saloons and small SUVs',
+      },
+      {
+        kind: 'part',
+        category: 'filters_fluids',
+        name: 'Oil filter',
+        brand: 'Toyota Genuine',
+        condition: 'new',
+        price: 18_000,
+        stock: 40,
+        vehicleFit: 'Toyota 1NZ, 2NZ, 1ZZ engines',
+      },
+      {
+        kind: 'part',
+        category: 'suspension',
+        name: 'Shock absorbers, front pair',
+        brand: 'KYB',
+        condition: 'new',
+        price: 420_000,
+        stock: 2,
+        vehicleFit: 'Toyota RAV4 2006–2012',
+      },
+      {
+        kind: 'part',
+        category: 'engine',
+        name: 'Alternator',
+        condition: 'used',
+        price: 250_000,
+        stock: 1,
+        vehicleFit: 'Toyota Harrier 2004–2008',
+        description: 'Tested, 3 months warranty.',
+      },
+    ],
   },
   {
     phone: '+256700100008',
@@ -136,6 +256,45 @@ const businesses: {
     hours: 'Mon–Sat 8:00–18:30',
     rating: 4.1,
     count: 39,
+    rates: { orderDelivery: 8_000 },
+    catalog: [
+      {
+        kind: 'part',
+        category: 'body_glass',
+        name: 'Side mirror, left',
+        condition: 'used',
+        price: 120_000,
+        stock: 3,
+        vehicleFit: 'Toyota Noah 2008–2013',
+      },
+      {
+        kind: 'part',
+        category: 'tyres',
+        name: 'Tyre 195/65 R15',
+        brand: 'Dunlop',
+        condition: 'new',
+        price: 280_000,
+        stock: 16,
+      },
+      {
+        kind: 'part',
+        category: 'cooling',
+        name: 'Radiator',
+        condition: 'refurbished',
+        price: 300_000,
+        stock: 2,
+        vehicleFit: 'Toyota Corolla 2002–2007',
+      },
+      {
+        kind: 'part',
+        category: 'filters_fluids',
+        name: 'Coolant 4 L',
+        brand: 'Prestone',
+        condition: 'new',
+        price: 45_000,
+        stock: 20,
+      },
+    ],
   },
   {
     phone: '+256700100009',
@@ -149,6 +308,25 @@ const businesses: {
     hours: 'Daily 7:00–21:00',
     rating: 4.8,
     count: 96,
+    rates: { callout: 25_000, punctureRepair: 15_000, wheelChange: 15_000, orderDelivery: 10_000 },
+    catalog: [
+      {
+        kind: 'part',
+        category: 'tyres',
+        name: 'Tyre 205/55 R16',
+        brand: 'Bridgestone',
+        condition: 'new',
+        price: 360_000,
+        stock: 8,
+      },
+      {
+        kind: 'service',
+        category: 'tyre_services',
+        name: 'Wheel balancing (4 wheels)',
+        price: 40_000,
+        durationMinutes: 45,
+      },
+    ],
   },
   {
     phone: '+256700100010',
@@ -162,6 +340,26 @@ const businesses: {
     hours: 'Mon–Sat 8:00–19:00',
     rating: 4.5,
     count: 63,
+    rates: { callout: 30_000, jumpStart: 20_000, batteryReplacement: 330_000 },
+    catalog: [
+      {
+        kind: 'service',
+        category: 'auto_electrical',
+        name: 'Alternator and starter test',
+        price: 30_000,
+        durationMinutes: 30,
+      },
+      {
+        kind: 'part',
+        category: 'batteries',
+        name: 'Battery N70 12V',
+        brand: 'Chloride Exide',
+        condition: 'new',
+        price: 450_000,
+        stock: 4,
+        vehicleFit: 'Pickups, large SUVs and vans',
+      },
+    ],
   },
 ];
 
@@ -177,30 +375,49 @@ async function main() {
       .values({ phone: b.phone, fullName: b.owner })
       .onConflictDoUpdate({ target: users.phone, set: { fullName: b.owner } })
       .returning();
-    const existing = await db.query.providers.findFirst({ where: eq(providers.ownerId, owner!.id) });
-    if (existing) continue;
+    let provider = await db.query.providers.findFirst({ where: eq(providers.ownerId, owner!.id) });
+    if (!provider) {
+      const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+      [provider] = await db
+        .insert(providers)
+        .values({
+          ownerId: owner!.id,
+          type: b.type,
+          status: 'approved',
+          businessName: b.name,
+          ownerName: b.owner,
+          contactPhone: b.phone,
+          whatsapp: b.phone,
+          address: b.address,
+          location: { lat: b.lat, lng: b.lng },
+          liveLocation: { lat: b.lat, lng: b.lng },
+          services: b.services,
+          openingHours: b.hours,
+          offersMobileService: b.type !== 'spare_parts',
+          fuelPrices: b.fuel ?? null,
+          rates: b.rates,
+          ratingAvg: b.rating,
+          ratingCount: b.count,
+          jobsCompleted: Math.round(b.count * 1.4),
+          submittedAt: new Date(),
+          reviewedAt: new Date(),
+          trialEndsAt,
+          billingRenewsAt: trialEndsAt,
+        })
+        .returning();
+    } else if (Object.keys(provider.rates ?? {}).length === 0) {
+      // Databases seeded before partners set their own prices.
+      const trialEndsAt = provider.trialEndsAt ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+      await db
+        .update(providers)
+        .set({ rates: b.rates, trialEndsAt, billingRenewsAt: provider.billingRenewsAt ?? trialEndsAt })
+        .where(eq(providers.id, provider.id));
+    }
 
-    await db.insert(providers).values({
-      ownerId: owner!.id,
-      type: b.type,
-      status: 'approved',
-      businessName: b.name,
-      ownerName: b.owner,
-      contactPhone: b.phone,
-      whatsapp: b.phone,
-      address: b.address,
-      location: { lat: b.lat, lng: b.lng },
-      liveLocation: { lat: b.lat, lng: b.lng },
-      services: b.services,
-      openingHours: b.hours,
-      offersMobileService: b.type !== 'spare_parts',
-      fuelPrices: b.fuel ?? null,
-      ratingAvg: b.rating,
-      ratingCount: b.count,
-      jobsCompleted: Math.round(b.count * 1.4),
-      submittedAt: new Date(),
-      reviewedAt: new Date(),
-    });
+    const stocked = await db.query.catalogItems.findFirst({ where: eq(catalogItems.providerId, provider!.id) });
+    if (!stocked && b.catalog?.length) {
+      await db.insert(catalogItems).values(b.catalog.map((item) => ({ ...item, providerId: provider!.id })));
+    }
   }
 
   console.log(`Seeded ${businesses.length} businesses. Admin login: ${adminEmail}`);

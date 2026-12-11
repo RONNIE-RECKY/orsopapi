@@ -1,3 +1,5 @@
+export * from './billing';
+export * from './catalog';
 export * from './documents';
 export * from './dto';
 export * from './geo';

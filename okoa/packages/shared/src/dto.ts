@@ -1,6 +1,8 @@
+import type { BillingStanding, ChargeKind, PaymentMethod, PaymentStatus } from './billing';
+import type { CatalogCategory, CatalogKind, Fulfilment, OrderStatus, PartCondition } from './catalog';
 import type { DocumentStatus, DocumentType, UploadMimeType } from './documents';
 import type { LatLng } from './geo';
-import type { Estimate } from './pricing';
+import type { FuelPrices, JobType, PriceGuide, PricingMode, Quote, RateCard } from './pricing';
 import type { ProviderStatus, ProviderType } from './providers';
 import type { FuelType, IssueType, OfferStatus, RequestStatus, ServiceKind, VehicleClass } from './requests';
 
@@ -65,7 +67,11 @@ export interface PlaceDTO extends ProviderSummaryDTO {
   services: string[];
   isOnline: boolean;
   offersMobileService: boolean;
-  fuelPrices: Partial<Record<FuelType, number>> | null;
+  fuelPrices: FuelPrices | null;
+  /** The business's own prices for fixed-price jobs. */
+  rates: RateCard;
+  /** Number of active items in the business's shop. */
+  catalogCount: number;
 }
 
 export interface ReviewDTO {
@@ -116,8 +122,15 @@ export interface ProviderProfileDTO {
   offersMobileService: boolean;
   openingHours: string | null;
   services: string[];
-  fuelPrices: Partial<Record<FuelType, number>> | null;
+  fuelPrices: FuelPrices | null;
+  rates: RateCard;
+  /** Jobs the business will be offered with its current prices. */
+  pricedJobs: JobType[];
   isOnline: boolean;
+  /** Set once approved: the end of the free trial. */
+  trialEndsAt: string | null;
+  /** True when an unpaid balance is past the grace period and work is paused. */
+  billingOverdue: boolean;
   ratingAvg: number;
   ratingCount: number;
   jobsCompleted: number;
@@ -150,14 +163,22 @@ export interface ServiceRequestDTO {
   code: string;
   service: ServiceKind;
   issue: IssueType | null;
+  job: JobType;
+  pricingMode: PricingMode;
   status: RequestStatus;
   notes: string | null;
   vehicle: VehicleSnapshot | null;
   pickup: RequestPlace;
   dropoff: RequestPlace | null;
   fuel: FuelOrder | null;
-  estimate: Estimate | null;
+  /** Price range shown when the request was made. */
+  estimate: PriceGuide | null;
+  /** The assigned provider's price, locked when they accepted. */
+  quote: Quote | null;
+  /** What the customer paid the provider, recorded at completion. */
   finalAmount: number | null;
+  /** The platform fee charged to the provider. Only shown to the provider. */
+  serviceFee: number | null;
   currency: string;
   createdAt: string;
   acceptedAt: string | null;
@@ -175,9 +196,11 @@ export interface OfferDTO {
   status: OfferStatus;
   distanceM: number;
   expiresAt: string;
+  /** This provider's price for the job, from their own rates. */
+  quote: Quote;
   request: Pick<
     ServiceRequestDTO,
-    'id' | 'code' | 'service' | 'issue' | 'notes' | 'vehicle' | 'pickup' | 'dropoff' | 'fuel' | 'estimate'
+    'id' | 'code' | 'service' | 'issue' | 'job' | 'pricingMode' | 'notes' | 'vehicle' | 'pickup' | 'dropoff' | 'fuel'
   >;
 }
 
@@ -186,10 +209,144 @@ export interface ProviderStatsDTO {
   earningsToday: number;
   earningsWeek: number;
   jobsToday: number;
+  openOrders: number;
   jobsCompleted: number;
   ratingAvg: number;
   ratingCount: number;
   acceptanceRate: number | null;
+}
+
+/* ---------- Shop ---------- */
+
+export interface CatalogItemDTO {
+  id: string;
+  kind: CatalogKind;
+  category: CatalogCategory;
+  name: string;
+  description: string | null;
+  brand: string | null;
+  condition: PartCondition | null;
+  price: number;
+  currency: string;
+  /** Null when the business does not track stock. */
+  stock: number | null;
+  inStock: boolean;
+  vehicleFit: string | null;
+  durationMinutes: number | null;
+  photoUrl: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShopProviderDTO extends ProviderSummaryDTO {
+  address: string | null;
+  location: LatLng;
+  /** From the position in the query; null when none was sent. */
+  distanceM: number | null;
+  openingHours: string | null;
+  /** Null when the business only offers collection. */
+  deliveryFee: number | null;
+  deliveryRadiusKm: number;
+}
+
+export interface ShopItemDTO extends Omit<CatalogItemDTO, 'isActive' | 'createdAt' | 'updatedAt'> {
+  provider: ShopProviderDTO;
+}
+
+export interface OrderLineDTO {
+  itemId: string;
+  name: string;
+  kind: CatalogKind;
+  unitPrice: number;
+  quantity: number;
+  total: number;
+}
+
+export interface OrderDTO {
+  id: string;
+  code: string;
+  status: OrderStatus;
+  fulfilment: Fulfilment;
+  lines: OrderLineDTO[];
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  currency: string;
+  notes: string | null;
+  delivery: RequestPlace | null;
+  vehicle: VehicleSnapshot | null;
+  provider: ProviderSummaryDTO & { address: string | null; location: LatLng | null };
+  /** Shown to the business once it has the order. */
+  customer: { name: string | null; phone: string } | null;
+  /** Only shown to the business. */
+  serviceFee: number | null;
+  /** Why the order was declined or cancelled. */
+  reason: string | null;
+  createdAt: string;
+  acceptedAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+}
+
+/* ---------- Billing ---------- */
+
+export interface BillingPlanDTO {
+  currency: string;
+  monthlyFee: number;
+  serviceFeePercent: number;
+  orderFeePercent: number;
+  trialDays: number;
+  graceDays: number;
+}
+
+export interface ChargeDTO {
+  id: string;
+  kind: ChargeKind;
+  amount: number;
+  currency: string;
+  description: string;
+  /** Request or order code the charge relates to. */
+  reference: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  createdAt: string;
+}
+
+export interface PaymentDTO {
+  id: string;
+  amount: number;
+  currency: string;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  reference: string;
+  phone: string | null;
+  note: string | null;
+  createdAt: string;
+  confirmedAt: string | null;
+}
+
+export interface PaymentInstructionsDTO {
+  /** sandbox confirms at once; manual waits for the finance team to match the payment. */
+  mode: 'sandbox' | 'manual';
+  merchantCode: string | null;
+  /** Quote this when paying so the team can match the payment. */
+  accountReference: string;
+}
+
+export interface BillingSummaryDTO {
+  plan: BillingPlanDTO;
+  standing: BillingStanding;
+  /** Positive when the business owes Okoa. */
+  balance: number;
+  trialEndsAt: string | null;
+  nextRenewalAt: string | null;
+  /** Pay by this date to keep receiving work. */
+  payBy: string | null;
+  feesThisMonth: number;
+  charges: ChargeDTO[];
+  payments: PaymentDTO[];
+  instructions: PaymentInstructionsDTO;
 }
 
 export interface PresignedUploadDTO {
@@ -258,19 +415,91 @@ export interface AdminProviderDetailDTO extends ProviderProfileDTO {
   ownerPhone: string;
   ownerId: string;
   audit: AuditEntryDTO[];
+  billing: BillingSummaryDTO | null;
 }
 
 export interface AdminRequestRowDTO {
   id: string;
   code: string;
   service: ServiceKind;
+  job: JobType;
+  pricingMode: PricingMode;
   status: RequestStatus;
   customerPhone: string;
   providerName: string | null;
   pickupAddress: string | null;
-  estimate: number | null;
+  /** The locked price, or the low end of the estimate before anyone accepted. */
+  price: number | null;
   finalAmount: number | null;
+  serviceFee: number | null;
   createdAt: string;
+}
+
+export interface AdminOrderRowDTO {
+  id: string;
+  code: string;
+  status: OrderStatus;
+  fulfilment: Fulfilment;
+  customerPhone: string;
+  providerName: string;
+  summary: string;
+  total: number;
+  serviceFee: number | null;
+  createdAt: string;
+}
+
+export interface AdminBillingRowDTO {
+  providerId: string;
+  businessName: string;
+  type: ProviderType;
+  ownerPhone: string;
+  standing: BillingStanding;
+  balance: number;
+  trialEndsAt: string | null;
+  nextRenewalAt: string | null;
+  lastPaymentAt: string | null;
+  pendingPayments: number;
+}
+
+export interface AdminBillingOverviewDTO {
+  currency: string;
+  outstanding: number;
+  collectedThisMonth: number;
+  feesThisMonth: number;
+  subscriptionsThisMonth: number;
+  overdueProviders: number;
+  pendingPayments: (PaymentDTO & { providerId: string; businessName: string })[];
+}
+
+export interface LiveProviderDTO {
+  id: string;
+  businessName: string;
+  type: ProviderType;
+  state: 'available' | 'on_job';
+  location: LatLng;
+  lastSeenAt: string | null;
+  jobCode: string | null;
+}
+
+export interface LiveRequestDTO {
+  id: string;
+  code: string;
+  service: ServiceKind;
+  job: JobType;
+  status: RequestStatus;
+  pickup: LatLng;
+  pickupAddress: string | null;
+  dropoff: LatLng | null;
+  customerLocation: LatLng | null;
+  providerId: string | null;
+  providerName: string | null;
+  createdAt: string;
+}
+
+export interface LiveMapDTO {
+  providers: LiveProviderDTO[];
+  requests: LiveRequestDTO[];
+  generatedAt: string;
 }
 
 export interface AdminStatsDTO {
@@ -280,5 +509,8 @@ export interface AdminStatsDTO {
   activeRequests: number;
   completedToday: number;
   customers: number;
+  openOrders: number;
+  feesThisMonth: number;
+  outstandingBalance: number;
   providersByType: Record<ProviderType, number>;
 }

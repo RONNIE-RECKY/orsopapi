@@ -1,19 +1,37 @@
-import { ASSIGNED_REQUEST_STATUSES, providerTypesForRequest, type OfferDTO } from '@okoa/shared';
-import { and, eq, gt, inArray, lt, sql } from 'drizzle-orm';
+import {
+  ASSIGNED_REQUEST_STATUSES,
+  providerTypesForJob,
+  quoteJob,
+  type FuelOrder,
+  type FuelPrices,
+  type IssueType,
+  type JobType,
+  type LatLng,
+  type OfferDTO,
+  type Quote,
+  type RateCard,
+} from '@okoa/shared';
+import { and, eq, gt, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { AppContext } from '../../context';
 import { pointSql } from '../../db/geography';
 import { providers, requestEvents, requestOffers, serviceRequests, type ServiceRequest } from '../../db/schema';
+import { pricedFor, quoteContext } from './pricing';
 
 export interface DispatchHooks {
   /** Pushes the latest request state to everyone involved. */
   publish(requestId: string): Promise<void>;
-  offerDTO(request: ServiceRequest, offer: { id: string; distanceM: number; expiresAt: Date }): OfferDTO;
+  offerDTO(
+    request: ServiceRequest,
+    offer: { id: string; distanceM: number; expiresAt: Date; quote: Quote | null },
+  ): OfferDTO;
 }
 
 interface Candidate {
   id: string;
   ownerId: string;
   distanceM: number;
+  rates: RateCard;
+  fuelPrices: FuelPrices | null;
 }
 
 /**
@@ -46,10 +64,35 @@ export class Dispatcher {
     this.timer = null;
   }
 
+  /**
+   * Verified businesses near a point that have priced the job, whether or not
+   * they are online. Used for the price range a driver sees before dispatch.
+   */
+  async pricedNearby(job: JobType, issue: IssueType | null, origin: LatLng, fuel: FuelOrder | null, limit = 20) {
+    const { config, db } = this.ctx;
+    const point = pointSql(origin);
+    const radiusKm = config.dispatch.radiiKm[config.dispatch.radiiKm.length - 1]!;
+    return db
+      .select({ rates: providers.rates, fuelPrices: providers.fuelPrices })
+      .from(providers)
+      .where(
+        and(
+          eq(providers.status, 'approved'),
+          inArray(providers.type, providerTypesForJob(job, issue)),
+          isNull(providers.billingOverdueSince),
+          isNotNull(providers.location),
+          pricedFor(job, fuel),
+          sql`ST_DWithin(${providers.location}, ${point}, ${radiusKm * 1000})`,
+        ),
+      )
+      .orderBy(sql`${providers.location} <-> ${point}`)
+      .limit(limit);
+  }
+
   async findCandidates(request: ServiceRequest, radiusKm: number, limit: number): Promise<Candidate[]> {
     const { config, db } = this.ctx;
     const pickup = pointSql(request.pickup);
-    const types = providerTypesForRequest(request.service, request.issue);
+    const types = providerTypesForJob(request.job, request.issue);
     const staleAfter = new Date(Date.now() - config.dispatch.providerStaleSeconds * 1000);
     const assigned = sql.raw(ASSIGNED_REQUEST_STATUSES.map((s) => `'${s}'`).join(', '));
 
@@ -58,12 +101,16 @@ export class Dispatcher {
         id: providers.id,
         ownerId: providers.ownerId,
         distanceM: sql<number>`round(ST_Distance(${providers.liveLocation}, ${pickup}))::int`,
+        rates: providers.rates,
+        fuelPrices: providers.fuelPrices,
       })
       .from(providers)
       .where(
         and(
           eq(providers.status, 'approved'),
           inArray(providers.type, types),
+          isNull(providers.billingOverdueSince),
+          pricedFor(request.job, request.fuel ?? null),
           eq(providers.isOnline, true),
           eq(providers.offersMobileService, true),
           gt(providers.lastSeenAt, staleAfter),
@@ -103,6 +150,12 @@ export class Dispatcher {
       if (candidates.length === 0) continue;
 
       const expiresAt = new Date(Date.now() + offerTtlSeconds * 1000);
+      const context = quoteContext({
+        service: request.service,
+        pickup: request.pickup,
+        dropoff: request.dropoff,
+        fuel: request.fuel ?? null,
+      });
       const offers = await db.transaction(async (tx) => {
         await tx.update(serviceRequests).set({ dispatchRound: round }).where(eq(serviceRequests.id, request.id));
         await tx
@@ -121,13 +174,22 @@ export class Dispatcher {
               requestId: request.id,
               providerId: c.id,
               distanceM: c.distanceM,
+              // Each provider is offered the job at their own price.
+              quote: quoteJob(request.job, c.rates, c.fuelPrices, context, request.currency),
               round,
               expiresAt,
             })),
           )
           .onConflictDoUpdate({
             target: [requestOffers.requestId, requestOffers.providerId],
-            set: { status: 'pending', distanceM: sql`excluded.distance_m`, round, expiresAt, respondedAt: null },
+            set: {
+              status: 'pending',
+              distanceM: sql`excluded.distance_m`,
+              quote: sql`excluded.quote`,
+              round,
+              expiresAt,
+              respondedAt: null,
+            },
           })
           .returning();
       });

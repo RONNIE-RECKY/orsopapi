@@ -3,13 +3,15 @@ import { and, desc, eq, ilike, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../../context';
 import { pointSql } from '../../db/geography';
-import { providers, ratings, users, type Provider } from '../../db/schema';
+import { catalogItems, providers, ratings, users, type Provider } from '../../db/schema';
 import { notFound, parse } from '../../lib/errors';
-import { photoUrl, toProviderSummary } from '../providers/mappers';
+import { photoUrl, ratesOf, toProviderSummary } from '../providers/mappers';
 
 const ONLINE_WINDOW_MS = 3 * 60 * 1000;
 
-async function toPlace(ctx: AppContext, p: Provider, distanceM: number): Promise<PlaceDTO> {
+const catalogCount = sql<number>`(select count(*) from ${catalogItems} i where i.provider_id = ${providers.id} and i.is_active and i.archived_at is null)::int`;
+
+async function toPlace(ctx: AppContext, p: Provider, distanceM: number, items: number): Promise<PlaceDTO> {
   return {
     ...toProviderSummary(p, await photoUrl(ctx.storage, p)),
     description: p.description,
@@ -21,6 +23,8 @@ async function toPlace(ctx: AppContext, p: Provider, distanceM: number): Promise
     isOnline: p.isOnline && !!p.lastSeenAt && Date.now() - p.lastSeenAt.getTime() < ONLINE_WINDOW_MS,
     offersMobileService: p.offersMobileService,
     fuelPrices: p.fuelPrices ?? null,
+    rates: ratesOf(p),
+    catalogCount: items,
   };
 }
 
@@ -38,6 +42,7 @@ export default async function placeRoutes(app: FastifyInstance) {
       .select({
         provider: providers,
         distanceM: sql<number>`round(ST_Distance(${providers.location}, ${origin}))::int`,
+        items: catalogCount,
       })
       .from(providers)
       .where(
@@ -58,7 +63,7 @@ export default async function placeRoutes(app: FastifyInstance) {
       .orderBy(sql`${providers.location} <-> ${origin}`)
       .limit(query.limit);
 
-    return Promise.all(rows.map((r) => toPlace(ctx, r.provider, r.distanceM)));
+    return Promise.all(rows.map((r) => toPlace(ctx, r.provider, r.distanceM, r.items)));
   });
 
   app.get<{ Params: { id: string }; Querystring: { lat?: string; lng?: string } }>('/:id', async (req) => {
@@ -78,6 +83,8 @@ export default async function placeRoutes(app: FastifyInstance) {
       distanceM = row?.d ?? 0;
     }
 
+    const [counted] = await ctx.db.select({ items: catalogCount }).from(providers).where(eq(providers.id, provider.id));
+
     const reviews = await ctx.db
       .select({
         id: ratings.id,
@@ -93,7 +100,7 @@ export default async function placeRoutes(app: FastifyInstance) {
       .limit(20);
 
     const detail: PlaceDetailDTO = {
-      ...(await toPlace(ctx, provider, distanceM)),
+      ...(await toPlace(ctx, provider, distanceM, counted?.items ?? 0)),
       reviews: reviews.map((r) => ({
         id: r.id,
         score: r.score,

@@ -21,12 +21,16 @@ export function generateOtp(): string {
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-/** Short, unambiguous reference customers can read out over the phone. */
-export function requestCode(): string {
+function shortCode(prefix: string): string {
   let out = '';
   for (let i = 0; i < 6; i++) out += CODE_ALPHABET[randomInt(0, CODE_ALPHABET.length)];
-  return `OK-${out}`;
+  return `${prefix}-${out}`;
 }
+
+/** Short, unambiguous references customers can read out over the phone. */
+export const requestCode = () => shortCode('OK');
+export const orderCode = () => shortCode('OR');
+export const paymentReference = () => shortCode('PAY');
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

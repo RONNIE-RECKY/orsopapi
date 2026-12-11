@@ -17,6 +17,8 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32),
+  JWT_ISSUER: z.string().min(1).default('okoa-api'),
+  JWT_AUDIENCE: z.string().min(1).default('okoa-apps'),
   OTP_PEPPER: z.string().min(8),
   PUBLIC_URL: z.url().default('http://localhost:4000'),
   CORS_ORIGINS: list,
@@ -44,6 +46,16 @@ const envSchema = z.object({
   DISPATCH_BATCH_SIZE: z.coerce.number().int().min(1).default(3),
   DISPATCH_SEARCH_TIMEOUT_MINUTES: z.coerce.number().int().min(1).default(10),
   PROVIDER_STALE_SECONDS: z.coerce.number().int().min(30).default(180),
+
+  BILLING_CURRENCY: z.string().length(3).default('UGX'),
+  BILLING_MONTHLY_FEE: z.coerce.number().int().min(0).default(50_000),
+  BILLING_SERVICE_FEE_PERCENT: z.coerce.number().min(0).max(50).default(10),
+  BILLING_ORDER_FEE_PERCENT: z.coerce.number().min(0).max(50).default(5),
+  BILLING_TRIAL_DAYS: z.coerce.number().int().min(0).max(365).default(30),
+  BILLING_GRACE_DAYS: z.coerce.number().int().min(1).max(90).default(14),
+
+  PAYMENTS_DRIVER: z.enum(['sandbox', 'manual']).default('sandbox'),
+  PAYMENTS_MERCHANT_CODE: z.string().optional(),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -59,6 +71,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   if (c.NODE_ENV === 'production') {
     if (c.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
     if (c.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
+    if (c.PAYMENTS_DRIVER === 'sandbox') throw new Error('PAYMENTS_DRIVER=sandbox is not allowed in production');
+  }
+  if (c.PAYMENTS_DRIVER === 'manual' && !c.PAYMENTS_MERCHANT_CODE) {
+    throw new Error('PAYMENTS_MERCHANT_CODE is required for the manual payments driver');
   }
   if (c.SMS_DRIVER === 'africastalking' && !(c.AT_USERNAME && c.AT_API_KEY)) {
     throw new Error('AT_USERNAME and AT_API_KEY are required for the africastalking SMS driver');
@@ -75,6 +91,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     logLevel: c.LOG_LEVEL,
     databaseUrl: c.DATABASE_URL,
     jwtSecret: c.JWT_SECRET,
+    jwtIssuer: c.JWT_ISSUER,
+    jwtAudience: c.JWT_AUDIENCE,
     otpPepper: c.OTP_PEPPER,
     publicUrl: c.PUBLIC_URL.replace(/\/$/, ''),
     corsOrigins: c.CORS_ORIGINS,
@@ -104,6 +122,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       providerStaleSeconds: c.PROVIDER_STALE_SECONDS,
       /** Search rings, widened each round until someone is found. */
       radiiKm: [5, 10, 20, 40],
+    },
+    billing: {
+      currency: c.BILLING_CURRENCY,
+      monthlyFee: c.BILLING_MONTHLY_FEE,
+      serviceFeePercent: c.BILLING_SERVICE_FEE_PERCENT,
+      orderFeePercent: c.BILLING_ORDER_FEE_PERCENT,
+      trialDays: c.BILLING_TRIAL_DAYS,
+      graceDays: c.BILLING_GRACE_DAYS,
+    },
+    payments: {
+      driver: c.PAYMENTS_DRIVER,
+      merchantCode: c.PAYMENTS_MERCHANT_CODE ?? null,
     },
   };
 }

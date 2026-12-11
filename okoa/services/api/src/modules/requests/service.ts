@@ -1,19 +1,22 @@
 import {
   ACTIVE_REQUEST_STATUSES,
   ASSIGNED_REQUEST_STATUSES,
-  DEFAULT_PRICING,
   canCustomerCancel,
   canProviderAdvance,
   canProviderCancel,
-  distanceMeters,
-  estimatePrice,
+  feeableAmount,
+  JOB_TYPE_CONFIG,
   maskPhone,
-  ROAD_DISTANCE_FACTOR,
+  priceGuide,
+  quoteJob,
+  serviceFee,
+  typicalQuote,
   type CreateRequestInput,
-  type Estimate,
   type EstimateRequestInput,
   type LocationPing,
   type OfferDTO,
+  type PriceGuide,
+  type Quote,
   type RequestStatus,
   type ServiceRequestDTO,
 } from '@okoa/shared';
@@ -29,10 +32,12 @@ import {
   type ServiceRequest,
 } from '../../db/schema';
 import { requestCode } from '../../lib/crypto';
-import { AppError, badRequest, conflict, notFound } from '../../lib/errors';
+import { AppError, conflict, notFound } from '../../lib/errors';
 import { isUniqueViolation } from '../../lib/pg';
+import type { BillingService } from '../billing/service';
 import { photoUrl, toProviderSummary } from '../providers/mappers';
 import { Dispatcher } from './dispatcher';
+import { quoteContext, resolveJob } from './pricing';
 
 type Viewer = 'customer' | 'provider' | 'admin';
 
@@ -45,7 +50,10 @@ const STATUS_TIMESTAMP: Partial<Record<RequestStatus, keyof ServiceRequest>> = {
 export class RequestService {
   readonly dispatcher: Dispatcher;
 
-  constructor(private readonly ctx: AppContext) {
+  constructor(
+    private readonly ctx: AppContext,
+    private readonly billing: BillingService,
+  ) {
     this.dispatcher = new Dispatcher(ctx, {
       publish: (id) => this.publish(id),
       offerDTO: (request, offer) => this.offerDTO(request, offer),
@@ -80,6 +88,8 @@ export class RequestService {
       code: r.code,
       service: r.service,
       issue: r.issue,
+      job: r.job,
+      pricingMode: r.pricingMode,
       status: r.status,
       notes: r.notes,
       vehicle: r.vehicle ?? null,
@@ -87,7 +97,9 @@ export class RequestService {
       dropoff: r.dropoff ? { location: r.dropoff, address: r.dropoffAddress } : null,
       fuel: r.fuel ?? null,
       estimate: r.estimate ?? null,
+      quote: r.quote ?? null,
       finalAmount: r.finalAmount,
+      serviceFee: viewer === 'customer' ? null : r.serviceFee,
       currency: r.currency,
       createdAt: r.createdAt.toISOString(),
       acceptedAt: r.acceptedAt?.toISOString() ?? null,
@@ -112,25 +124,34 @@ export class RequestService {
     };
   }
 
-  offerDTO(r: ServiceRequest, offer: { id: string; distanceM: number; expiresAt: Date }): OfferDTO {
+  offerDTO(
+    r: ServiceRequest,
+    offer: { id: string; distanceM: number; expiresAt: Date; quote: Quote | null },
+  ): OfferDTO {
     return {
       id: offer.id,
       status: 'pending',
       distanceM: offer.distanceM,
       expiresAt: offer.expiresAt.toISOString(),
+      quote: offer.quote ?? typicalQuote(r.job, this.contextOf(r)),
       request: {
         id: r.id,
         code: r.code,
         service: r.service,
         issue: r.issue,
+        job: r.job,
+        pricingMode: r.pricingMode,
         notes: r.notes,
         vehicle: r.vehicle ?? null,
         pickup: { location: r.pickup, address: r.pickupAddress },
         dropoff: r.dropoff ? { location: r.dropoff, address: r.dropoffAddress } : null,
         fuel: r.fuel ?? null,
-        estimate: r.estimate ?? null,
       },
     };
+  }
+
+  private contextOf(r: ServiceRequest) {
+    return quoteContext({ service: r.service, pickup: r.pickup, dropoff: r.dropoff, fuel: r.fuel ?? null });
   }
 
   async publish(requestId: string) {
@@ -146,28 +167,37 @@ export class RequestService {
 
   /* ---------- Customer ---------- */
 
-  async estimate(input: EstimateRequestInput): Promise<Estimate> {
-    if (input.service === 'tow') {
-      if (!input.dropoff) throw badRequest('Choose where the vehicle should be towed to');
-      return estimatePrice({
-        service: 'tow',
-        tripMeters: distanceMeters(input.pickup, input.dropoff) * ROAD_DISTANCE_FACTOR,
-      });
-    }
-    if (input.service === 'fuel') {
-      if (!input.fuel) throw badRequest('Choose a fuel type and amount');
-      return estimatePrice({ service: 'fuel', fuelType: input.fuel.fuelType, litres: input.fuel.litres });
-    }
-    return estimatePrice({ service: 'mechanic', approachMeters: DEFAULT_PRICING.mechanicFreeKm * 1000 });
+  /**
+   * The price range for a job before anyone accepts it, drawn from the prices
+   * nearby providers have set for themselves.
+   */
+  async estimate(input: EstimateRequestInput): Promise<PriceGuide> {
+    const issue = input.service === 'fuel' ? null : (input.issue ?? null);
+    const job = resolveJob(input.service, issue, input.job);
+    const fuel = input.service === 'fuel' ? (input.fuel ?? null) : null;
+    const context = quoteContext({
+      service: input.service,
+      pickup: input.pickup,
+      dropoff: input.dropoff ?? null,
+      fuel,
+    });
+
+    const nearby = await this.dispatcher.pricedNearby(job, issue, input.pickup, fuel);
+    const quotes = nearby
+      .map((p) => quoteJob(job, p.rates, p.fuelPrices, context, this.ctx.config.billing.currency))
+      .filter((q): q is Quote => q !== null);
+    return priceGuide(job, quotes, context);
   }
 
   async create(customerId: string, input: CreateRequestInput) {
     const { db } = this.ctx;
     const issue = input.service === 'fuel' ? null : (input.issue ?? null);
+    const job = resolveJob(input.service, issue, input.service === 'mechanic' ? input.job : null);
 
     const estimate = await this.estimate({
       service: input.service,
       issue,
+      job,
       pickup: input.pickup.location,
       dropoff: input.service === 'tow' ? input.dropoff.location : null,
       fuel: input.service === 'fuel' ? input.fuel : null,
@@ -184,6 +214,8 @@ export class RequestService {
               customerId,
               service: input.service,
               issue,
+              job,
+              pricingMode: JOB_TYPE_CONFIG[job].pricing,
               notes: input.notes ?? null,
               vehicle: input.vehicle ? { ...input.vehicle, color: input.vehicle.color ?? null } : null,
               pickup: input.pickup.location,
@@ -349,12 +381,15 @@ export class RequestService {
       throw conflict('offer_unavailable', 'This job is no longer available');
     }
 
+    const quote = offer.quote ?? (await this.currentQuote(providerId, offer.requestId));
+
     let accepted: ServiceRequest | undefined;
     try {
       accepted = await db.transaction(async (tx) => {
         const [request] = await tx
           .update(serviceRequests)
-          .set({ status: 'accepted', providerId, acceptedAt: new Date() })
+          // The provider's price is locked in the moment they accept.
+          .set({ status: 'accepted', providerId, acceptedAt: new Date(), quote })
           .where(and(eq(serviceRequests.id, offer.requestId), eq(serviceRequests.status, 'searching')))
           .returning();
         if (!request) return undefined;
@@ -393,6 +428,19 @@ export class RequestService {
       data: { type: 'request', requestId: accepted.id },
     });
     return this.toDTO(accepted, 'provider');
+  }
+
+  /** Offers made before prices were stored on them are priced from the provider's current rates. */
+  private async currentQuote(providerId: string, requestId: string): Promise<Quote> {
+    const [request, provider] = await Promise.all([
+      this.load(requestId),
+      this.ctx.db.query.providers.findFirst({ where: eq(providers.id, providerId) }),
+    ]);
+    const context = this.contextOf(request);
+    return (
+      quoteJob(request.job, provider?.rates ?? null, provider?.fuelPrices ?? null, context, request.currency) ??
+      typicalQuote(request.job, context)
+    );
   }
 
   /** A provider committed to one job should stop seeing other offers. */
@@ -465,7 +513,14 @@ export class RequestService {
     const patch: Partial<typeof serviceRequests.$inferInsert> = { status: to };
     const stamp = STATUS_TIMESTAMP[to];
     if (stamp) Object.assign(patch, { [stamp]: new Date() });
-    if (to === 'completed') patch.finalAmount = finalAmount ?? r.estimate?.amount ?? null;
+
+    let fee = 0;
+    if (to === 'completed') {
+      const amount = this.amountCharged(r, finalAmount);
+      fee = amount === null ? 0 : serviceFee(feeableAmount(amount, r.quote), this.ctx.config.billing.serviceFeePercent);
+      patch.finalAmount = amount;
+      patch.serviceFee = fee;
+    }
 
     const [updated] = await this.ctx.db.transaction(async (tx) => {
       const rows = await tx
@@ -480,6 +535,12 @@ export class RequestService {
           .update(providers)
           .set({ jobsCompleted: sql`${providers.jobsCompleted} + 1` })
           .where(eq(providers.id, providerId));
+        await this.billing.chargeServiceFee(tx, {
+          providerId,
+          requestId: id,
+          amount: fee,
+          description: `Service fee, ${JOB_TYPE_CONFIG[r.job].label.toLowerCase()}`,
+        });
       }
       return rows;
     });
@@ -498,6 +559,19 @@ export class RequestService {
     return this.toDTO(updated, 'provider');
   }
 
+  /**
+   * Fixed-price jobs are charged at the locked quote. Repairs are charged at
+   * whatever the provider and customer agreed after diagnosis, which the
+   * provider enters when completing the job.
+   */
+  private amountCharged(r: ServiceRequest, entered: number | undefined): number | null {
+    if (r.quote?.mode === 'fixed') return r.quote.amount;
+    if (entered !== undefined) return entered;
+    if (r.quote)
+      throw new AppError(422, 'amount_required', 'Enter the total the customer paid, including the call-out');
+    return null;
+  }
+
   /** A provider pulling out sends the request back to the pool instead of failing it. */
   async cancelByProvider(providerId: string, id: string, reason: string | null) {
     const r = await this.load(id);
@@ -506,7 +580,7 @@ export class RequestService {
 
     const [updated] = await this.ctx.db
       .update(serviceRequests)
-      .set({ status: 'searching', providerId: null, acceptedAt: null, arrivedAt: null })
+      .set({ status: 'searching', providerId: null, acceptedAt: null, arrivedAt: null, quote: null })
       .where(and(eq(serviceRequests.id, id), eq(serviceRequests.providerId, providerId)))
       .returning();
     if (!updated) throw conflict('stale_status', 'This job was updated elsewhere');

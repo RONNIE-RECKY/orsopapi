@@ -202,7 +202,9 @@ describe('dispatch', () => {
         dropoff: { location: north(8), address: 'Bwaise garage' },
       },
     });
-    expect(request.estimate?.amount).toBeGreaterThan(150_000);
+    expect(request.estimate?.low).toBeGreaterThan(150_000);
+    expect(request.job).toBe('tow');
+    expect(request.pricingMode).toBe('fixed');
 
     const [offerA] = await offersIn(t, a.session.accessToken);
     const [offerB] = await offersIn(t, b.session.accessToken);

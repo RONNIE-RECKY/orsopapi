@@ -1,5 +1,8 @@
 import {
+  jobsPricedBy,
+  PROVIDER_RATE_KEYS,
   PROVIDER_TYPE_CONFIG,
+  type RateCard,
   type DocumentType,
   type ProviderDocumentDTO,
   type ProviderProfileDTO,
@@ -27,6 +30,16 @@ export function toProviderSummary(p: Provider, photo: string | null): ProviderSu
     jobsCompleted: p.jobsCompleted,
     verified: p.status === 'approved',
   };
+}
+
+/** Only the prices that apply to this kind of business, with unset ones dropped. */
+export function ratesOf(p: Pick<Provider, 'type' | 'rates'>): RateCard {
+  const rates: RateCard = {};
+  for (const key of PROVIDER_RATE_KEYS[p.type]) {
+    const value = p.rates?.[key];
+    if (typeof value === 'number' && value > 0) rates[key] = value;
+  }
+  return rates;
 }
 
 export function toDocumentDTO(d: ProviderDocument, url?: string): ProviderDocumentDTO {
@@ -101,7 +114,11 @@ export async function toProfileDTO(
     openingHours: p.openingHours,
     services: p.services,
     fuelPrices: p.fuelPrices ?? null,
+    rates: ratesOf(p),
+    pricedJobs: jobsPricedBy(p.type, ratesOf(p), p.fuelPrices ?? null),
     isOnline: p.isOnline,
+    trialEndsAt: p.trialEndsAt?.toISOString() ?? null,
+    billingOverdue: Boolean(p.billingOverdueSince),
     ratingAvg: Number(p.ratingAvg),
     ratingCount: p.ratingCount,
     jobsCompleted: p.jobsCompleted,

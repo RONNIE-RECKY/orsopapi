@@ -12,6 +12,8 @@ if (process.env.MIGRATE_ON_BOOT === 'true') {
 const app = await buildApp({ config });
 attachSocketServer(app);
 app.services.requests.dispatcher.start();
+app.services.billing.start();
+app.services.orders.start();
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');

@@ -190,13 +190,34 @@ describe('provider onboarding', () => {
       }),
     );
 
-    // Verified providers can now go online.
-    const online = await call(t.app, {
-      method: 'POST',
-      url: '/v1/provider/availability',
+    // Approval starts the free trial.
+    expect(approved.body.trialEndsAt).not.toBeNull();
+    expect(approved.body.billing).toMatchObject({ standing: 'trial', balance: 0 });
+
+    // Verified providers go online once they have set their prices.
+    const goOnline = () =>
+      call(t.app, {
+        method: 'POST',
+        url: '/v1/provider/availability',
+        token,
+        payload: { online: true, location: KAMPALA },
+      });
+    const unpriced = await goOnline();
+    expect(unpriced.status).toBe(409);
+    expect(unpriced.body.error.code).toBe('no_prices');
+
+    const priced = await call(t.app, {
+      method: 'PATCH',
+      url: '/v1/provider',
       token,
-      payload: { online: true, location: KAMPALA },
+      payload: { rates: { towBase: 140_000, towPerKm: 4_500, callout: 30_000 } },
     });
+    expect(priced.status).toBe(200);
+    // Rates that do not apply to a tow operator are dropped.
+    expect(priced.body.rates).toEqual({ towBase: 140_000, towPerKm: 4_500 });
+    expect(priced.body.pricedJobs).toEqual(['tow']);
+
+    const online = await goOnline();
     expect(online.status).toBe(200);
     expect(online.body.isOnline).toBe(true);
   });

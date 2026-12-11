@@ -103,6 +103,23 @@ describe('access control', () => {
     expect((await call(t.app, { method: 'GET', url: '/v1/admin/stats', token: staffToken })).status).toBe(200);
   });
 
+  it('accepts only tokens signed for this API', async () => {
+    const driver = await signIn(t, '0772555222');
+    const claims = t.app.jwt.decode<{ iss: string; aud: string; kind: string }>(driver.accessToken);
+    expect(claims).toMatchObject({ iss: 'okoa-api', aud: 'okoa-apps', kind: 'user' });
+
+    const forged = [
+      t.app.jwt.sign({ sub: driver.user.id, kind: 'user' }, { aud: 'another-service' }),
+      t.app.jwt.sign({ sub: driver.user.id, kind: 'user' }, { iss: 'someone-else' }),
+      t.app.jwt.sign({ sub: driver.user.id, kind: 'user' }, { expiresIn: -10 }),
+      `${driver.accessToken.slice(0, -4)}AAAA`,
+    ];
+    for (const token of forged) {
+      const res = await call(t.app, { method: 'GET', url: '/v1/me', token });
+      expect(res.status).toBe(401);
+    }
+  });
+
   it('rejects a wrong staff password', async () => {
     await createStaff(t, 'ops@example.com', 'the right password');
     const res = await call(t.app, {

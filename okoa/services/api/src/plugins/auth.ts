@@ -30,10 +30,23 @@ async function verify(req: FastifyRequest) {
   }
 }
 
-export const authPlugin = fp(async (app: FastifyInstance, opts: { secret: string; accessTtl: number }) => {
+export interface AuthOptions {
+  secret: string;
+  accessTtl: number;
+  issuer: string;
+  audience: string;
+}
+
+/**
+ * Short-lived HS256 access tokens carry the subject and whether it is a user or
+ * a staff member. Issuer and audience are pinned so tokens minted for another
+ * environment or service are refused.
+ */
+export const authPlugin = fp(async (app: FastifyInstance, opts: AuthOptions) => {
   await app.register(fastifyJwt, {
     secret: opts.secret,
-    sign: { expiresIn: opts.accessTtl },
+    sign: { algorithm: 'HS256', expiresIn: opts.accessTtl, iss: opts.issuer, aud: opts.audience },
+    verify: { algorithms: ['HS256'], allowedIss: opts.issuer, allowedAud: opts.audience },
   });
 
   app.decorate('requireUser', async (req: FastifyRequest) => {
