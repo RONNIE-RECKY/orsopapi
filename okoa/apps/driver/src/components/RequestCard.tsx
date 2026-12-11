@@ -3,8 +3,8 @@ import {
   customerStatusLabel,
   formatMoney,
   isActiveRequest,
-  SERVICE_KIND_CONFIG,
-  ISSUE_LABEL,
+  JOB_TYPE_CONFIG,
+  jobTitle,
   type RequestStatus,
   type ServiceRequestDTO,
 } from '@okoa/shared';
@@ -23,16 +23,10 @@ export const STATUS_TONE: Record<RequestStatus, Tone> = {
 };
 
 export function RequestCard({ request, highlight }: { request: ServiceRequestDTO; highlight?: boolean }) {
-  const kind = SERVICE_KIND_CONFIG[request.service];
   const active = isActiveRequest(request.status);
-  const amount = request.finalAmount ?? request.estimate?.amount ?? null;
-  const subtitle = [
-    request.issue ? ISSUE_LABEL[request.issue] : null,
-    request.provider?.businessName,
-    timeAgo(request.createdAt),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  // A repair call-out is not the price of the job, so only fixed prices show before completion.
+  const amount = request.finalAmount ?? (request.quote?.mode === 'fixed' ? request.quote.amount : null);
+  const subtitle = [request.provider?.businessName, timeAgo(request.createdAt)].filter(Boolean).join(' · ');
 
   return (
     <Card
@@ -41,13 +35,15 @@ export function RequestCard({ request, highlight }: { request: ServiceRequestDTO
     >
       <Row gap={space.md} align="flex-start">
         <IconBadge
-          glyph={kind.icon}
+          glyph={JOB_TYPE_CONFIG[request.job].icon}
           color={active ? colors.brand : colors.inkSoft}
           background={active ? colors.brandSoft : colors.canvas}
         />
         <View style={{ flex: 1, gap: 4 }}>
           <Row justify="space-between">
-            <Text variant="bodyStrong">{kind.label}</Text>
+            <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
+              {jobTitle(request.job, request.issue)}
+            </Text>
             {amount ? (
               <Text variant="label" color={colors.inkSoft}>
                 {formatMoney(amount, request.currency)}

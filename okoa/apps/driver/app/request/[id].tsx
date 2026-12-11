@@ -11,6 +11,7 @@ import {
   Notice,
   openWhatsApp,
   Pill,
+  PriceLines,
   radius,
   Row,
   sendLocation,
@@ -33,8 +34,10 @@ import {
   formatDistance,
   formatEta,
   formatMoney,
+  formatPriceRange,
   isActiveRequest,
   ISSUE_LABEL,
+  jobTitle,
   PROVIDER_TYPE_CONFIG,
   SERVICE_KIND_CONFIG,
   type LatLng,
@@ -136,6 +139,7 @@ export default function TrackRequest() {
 
         {request.status === 'searching' ? <Searching request={request} /> : null}
         {request.provider && (assigned || request.status === 'completed') ? <ProviderCard request={request} /> : null}
+        {assigned && request.quote ? <AgreedPrice request={request} /> : null}
         {request.status === 'completed' ? <Completed request={request} /> : null}
         {request.status === 'expired' || request.status === 'cancelled' ? <Ended request={request} /> : null}
 
@@ -187,11 +191,33 @@ function useShareLocationWhile(enabled: boolean) {
   }, [enabled]);
 }
 
+/** The price the provider accepted at, so there are no surprises when they arrive. */
+function AgreedPrice({ request }: { request: ServiceRequestDTO }) {
+  const quote = request.quote!;
+  const fixed = quote.mode === 'fixed';
+  return (
+    <Card style={{ gap: space.md }}>
+      <Row justify="space-between">
+        <Text variant="micro" color={colors.muted}>
+          {fixed ? 'AGREED PRICE' : 'CALL-OUT FEE'}
+        </Text>
+        <Text variant="heading">{formatMoney(quote.amount, quote.currency)}</Text>
+      </Row>
+      {fixed && quote.lines.length > 1 ? <PriceLines lines={quote.lines} currency={quote.currency} /> : null}
+      <Text variant="caption" color={colors.muted}>
+        {fixed
+          ? 'This price is fixed. Pay the provider directly when the job is done.'
+          : 'Covers coming out and finding the fault. The mechanic agrees the repair price with you before starting.'}
+      </Text>
+    </Card>
+  );
+}
+
 function StatusHeader({ request, approachMeters }: { request: ServiceRequestDTO; approachMeters: number | null }) {
   const showEta = (request.status === 'accepted' || request.status === 'en_route') && approachMeters !== null;
   return (
     <View style={{ gap: space.xs }}>
-      <Pill label={SERVICE_KIND_CONFIG[request.service].label} tone={STATUS_TONE[request.status]} />
+      <Pill label={jobTitle(request.job, request.issue)} tone={STATUS_TONE[request.status]} />
       <Text variant="title">{customerStatusLabel(request.status, request.service)}</Text>
       {showEta ? (
         <Text color={colors.muted}>
@@ -265,7 +291,7 @@ function Completed({ request }: { request: ServiceRequestDTO }) {
   const rate = useRateRequest(request.id);
   const [score, setScore] = useState(0);
   const [comment, setComment] = useState('');
-  const amount = request.finalAmount ?? request.estimate?.amount;
+  const amount = request.finalAmount ?? request.quote?.amount;
 
   return (
     <Card style={{ gap: space.lg }}>
@@ -348,8 +374,18 @@ function Details({ request }: { request: ServiceRequestDTO }) {
   if (request.pickup.address) rows.push(['Pickup', request.pickup.address]);
   if (request.dropoff) rows.push(['Drop-off', request.dropoff.address ?? 'Pinned location']);
   if (request.notes) rows.push(['Notes', request.notes]);
-  if (request.estimate && request.status !== 'completed') {
-    rows.push(['Estimate', formatMoney(request.estimate.amount, request.estimate.currency)]);
+  if (request.status !== 'completed') {
+    if (request.quote) {
+      rows.push([
+        'Price',
+        request.quote.mode === 'fixed'
+          ? `${formatMoney(request.quote.amount, request.quote.currency)}, fixed`
+          : `Call-out ${formatMoney(request.quote.amount, request.quote.currency)}, repair agreed on site`,
+      ]);
+    } else if (request.estimate) {
+      const range = formatPriceRange(request.estimate);
+      rows.push(['Price', request.estimate.mode === 'fixed' ? `About ${range}` : `Call-out about ${range}`]);
+    }
   }
 
   return (

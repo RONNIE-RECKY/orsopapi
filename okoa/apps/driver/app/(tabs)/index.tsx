@@ -107,6 +107,21 @@ export default function Home() {
           </View>
         </View>
 
+        <Pressable
+          style={({ pressed }) => [styles.shopRow, pressed && { backgroundColor: colors.canvas }]}
+          onPress={() => router.push('/shop')}
+          accessibilityRole="button"
+        >
+          <ServiceIcon name="car-cog" size={26} color={colors.brand} />
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">Spare parts and car services</Text>
+            <Text variant="caption" color={colors.muted}>
+              Compare prices from verified dealers and garages, then order or book.
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={18} color={colors.subtle} />
+        </Pressable>
+
         <Pressable style={styles.emergency} onPress={() => callNumber('999')} accessibilityRole="button">
           <Icon name="medkit" size={20} color={colors.danger} />
           <View style={{ flex: 1 }}>
@@ -190,6 +205,14 @@ function ServiceTile({
 }
 
 const styles = StyleSheet.create({
+  shopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+  },
   root: { flex: 1, backgroundColor: colors.canvas },
   header: {
     position: 'absolute',

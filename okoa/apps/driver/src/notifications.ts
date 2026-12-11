@@ -36,8 +36,10 @@ export function usePushNotifications() {
 
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data as { requestId?: string } | undefined;
-      if (data?.requestId) router.push(`/request/${data.requestId}`);
+      const data = response.notification.request.content.data as
+        { type?: string; requestId?: string; orderId?: string } | undefined;
+      if (data?.type === 'order' && data.orderId) router.push(`/order/${data.orderId}`);
+      else if (data?.requestId) router.push(`/request/${data.requestId}`);
     });
     return () => sub.remove();
   }, []);

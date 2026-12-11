@@ -5,6 +5,7 @@ import {
   colors,
   describeLocation,
   errorMessage,
+  IconBadge,
   Map,
   Notice,
   radius,
@@ -18,27 +19,29 @@ import {
   useCurrentLocation,
 } from '@okoa/mobile';
 import {
-  DEFAULT_PRICING,
-  distanceMeters,
-  estimatePrice,
-  formatMoney,
+  defaultJobFor,
+  formatPriceRange,
   ISSUE_LABEL,
   ISSUE_TYPES,
-  ROAD_DISTANCE_FACTOR,
+  JOB_TYPE_CONFIG,
+  jobOptionsFor,
   SERVICE_KIND_CONFIG,
   VEHICLE_CLASS_LABEL,
   VEHICLE_CLASSES,
   type CreateRequestInput,
+  type EstimateRequestInput,
   type FuelType,
   type IssueType,
+  type JobType,
   type LatLng,
+  type PriceGuide,
   type ServiceKind,
   type VehicleClass,
 } from '@okoa/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { useCreateRequest, usePlaces, useVehicles } from '@/api';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useCreateRequest, usePlaces, usePriceGuide, useVehicles } from '@/api';
 
 interface Destination {
   key: string;
@@ -57,6 +60,7 @@ export default function NewRequest() {
   const geocodeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [issue, setIssue] = useState<IssueType | null>(null);
+  const [job, setJob] = useState<JobType>(defaultJobFor(service));
   const [fuelType, setFuelType] = useState<FuelType>('petrol');
   const [litres, setLitres] = useState(10);
   const [vehicleClass, setVehicleClass] = useState<VehicleClass>('car');
@@ -88,17 +92,21 @@ export default function NewRequest() {
     geocodeTimer.current = setTimeout(async () => setPickupAddress(await describeLocation(center)), 600);
   }
 
-  const estimate = useMemo(() => {
-    if (service === 'tow') {
-      if (!pickup || !destination) return null;
-      return estimatePrice({
-        service,
-        tripMeters: distanceMeters(pickup, destination.location) * ROAD_DISTANCE_FACTOR,
-      });
-    }
-    if (service === 'fuel') return estimatePrice({ service, fuelType, litres });
-    return estimatePrice({ service, approachMeters: DEFAULT_PRICING.mechanicFreeKm * 1000 });
-  }, [service, pickup, destination, fuelType, litres]);
+  const jobOptions = jobOptionsFor(service, issue);
+
+  function chooseIssue(next: IssueType) {
+    setIssue(next);
+    // Offer the fixed-price fix first; "not sure" stays available as a breakdown repair.
+    setJob(jobOptionsFor(service, next)[0]!);
+  }
+
+  const guideInput = useMemo<EstimateRequestInput | null>(() => {
+    if (!pickup) return null;
+    if (service === 'mechanic') return issue ? { service, issue, job, pickup } : null;
+    if (service === 'tow') return destination ? { service, issue, pickup, dropoff: destination.location } : null;
+    return { service, pickup, fuel: { fuelType, litres } };
+  }, [service, issue, job, pickup, destination, fuelType, litres]);
+  const guide = usePriceGuide(guideInput);
 
   const ready = !!pickup && (service !== 'mechanic' || !!issue) && (service !== 'tow' || !!destination);
 
@@ -131,7 +139,7 @@ export default function NewRequest() {
     } else if (service === 'fuel') {
       input = { ...base, service, fuel: { fuelType, litres } };
     } else {
-      input = { ...base, service, issue: issue! };
+      input = { ...base, service, issue: issue!, job };
     }
     try {
       const created = await create.mutateAsync(input);
@@ -147,14 +155,7 @@ export default function NewRequest() {
       <Screen
         footer={
           <>
-            {estimate ? (
-              <Row justify="space-between">
-                <Text variant="caption" color={colors.muted}>
-                  Estimated price · pay the provider directly
-                </Text>
-                <Text variant="bodyStrong">{formatMoney(estimate.amount, estimate.currency)}</Text>
-              </Row>
-            ) : null}
+            {guideInput ? <PriceSummary guide={guide.data} loading={guide.isFetching && !guide.data} /> : null}
             <Button
               title={`Request ${kind.label.toLowerCase()}`}
               onPress={submit}
@@ -193,7 +194,18 @@ export default function NewRequest() {
             <SectionTitle>What’s wrong?</SectionTitle>
             <View style={styles.wrap}>
               {ISSUE_TYPES.filter((i) => i !== 'accident').map((i) => (
-                <Chip key={i} label={ISSUE_LABEL[i]} selected={issue === i} onPress={() => setIssue(i)} />
+                <Chip key={i} label={ISSUE_LABEL[i]} selected={issue === i} onPress={() => chooseIssue(i)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {service === 'mechanic' && jobOptions.length > 1 ? (
+          <View>
+            <SectionTitle>What do you need?</SectionTitle>
+            <View style={{ gap: space.sm }}>
+              {jobOptions.map((option) => (
+                <JobOption key={option} job={option} selected={job === option} onPress={() => setJob(option)} />
               ))}
             </View>
           </View>
@@ -322,7 +334,72 @@ export default function NewRequest() {
   );
 }
 
+function JobOption({ job, selected, onPress }: { job: JobType; selected: boolean; onPress: () => void }) {
+  const config = JOB_TYPE_CONFIG[job];
+  const fixed = config.pricing === 'fixed';
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      style={[styles.option, selected && styles.optionSelected]}
+    >
+      <IconBadge
+        glyph={config.icon}
+        size={40}
+        color={selected ? colors.brand : colors.inkSoft}
+        background={selected ? colors.brandSoft : colors.canvas}
+      />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="bodyStrong">{job === 'repair' ? 'Not sure, send a mechanic' : config.label}</Text>
+        <Text variant="caption" color={colors.muted}>
+          {fixed ? `${config.description} Fixed price.` : config.description}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** The price line above the request button: a fixed price, or the call-out for a repair. */
+function PriceSummary({ guide, loading }: { guide: PriceGuide | undefined; loading: boolean }) {
+  if (!guide) {
+    return loading ? <ActivityIndicator color={colors.brand} style={{ alignSelf: 'flex-start' }} /> : null;
+  }
+  const fixed = guide.mode === 'fixed';
+  const source = guide.sampleSize
+    ? guide.sampleSize === 1
+      ? 'from 1 provider nearby'
+      : `from ${guide.sampleSize} providers nearby`
+    : 'typical market price';
+  return (
+    <View style={{ gap: 2 }}>
+      <Row justify="space-between" gap={space.md}>
+        <Text variant="caption" color={colors.muted} style={{ flex: 1 }}>
+          {fixed ? `Fixed price, ${source}` : `Call-out fee, ${source}`}
+        </Text>
+        <Text variant="bodyStrong">{formatPriceRange(guide)}</Text>
+      </Row>
+      <Text variant="caption" color={colors.subtle}>
+        {fixed
+          ? 'You see the exact price when a provider accepts. Pay them directly; no booking fee.'
+          : 'The repair is priced after diagnosis and agreed with you before work starts. Pay the mechanic directly.'}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  optionSelected: { borderColor: colors.brand },
   map: { height: 200, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });

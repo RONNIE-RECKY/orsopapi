@@ -1,10 +1,11 @@
-import { colors, configure, useAuth, useRealtimeConnection } from '@okoa/mobile';
+import { colors, configure, useAuth, useRealtimeConnection, useSocketEvent } from '@okoa/mobile';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { keys } from '@/api';
 import { usePushNotifications } from '@/notifications';
 
 configure({ app: 'driver', apiUrl: process.env.EXPO_PUBLIC_API_URL });
@@ -21,6 +22,11 @@ function Navigator() {
 
   useRealtimeConnection();
   usePushNotifications();
+
+  useSocketEvent('order:updated', (order) => {
+    queryClient.setQueryData(keys.order(order.id), order);
+    void queryClient.invalidateQueries({ queryKey: ['orders'] });
+  });
 
   useEffect(() => {
     if (status === 'signedOut') queryClient.clear();
@@ -58,6 +64,9 @@ function Navigator() {
         <Stack.Screen name="places/[type]" options={{ title: '' }} />
         <Stack.Screen name="place/[id]" options={{ title: '' }} />
         <Stack.Screen name="vehicles" options={{ title: 'My vehicles' }} />
+        <Stack.Screen name="shop/[id]" options={{ title: '' }} />
+        <Stack.Screen name="shop/store/[id]" options={{ title: '' }} />
+        <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
       </Stack.Protected>
     </Stack>
   );

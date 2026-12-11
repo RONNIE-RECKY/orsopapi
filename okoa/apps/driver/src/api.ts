@@ -1,13 +1,18 @@
 import { api } from '@okoa/mobile';
 import type {
+  CatalogCategory,
+  CatalogKind,
+  CreateOrderInput,
   CreateRequestInput,
-  Estimate,
   EstimateRequestInput,
   LatLng,
+  OrderDTO,
   PlaceDetailDTO,
   PlaceDTO,
+  PriceGuide,
   ProviderType,
   ServiceRequestDTO,
+  ShopItemDTO,
   UserDTO,
   VehicleDTO,
   VehicleInput,
@@ -18,11 +23,18 @@ export const keys = {
   activeRequest: ['requests', 'active'] as const,
   history: ['requests', 'history'] as const,
   request: (id: string) => ['requests', id] as const,
-  places: (type: ProviderType, at: LatLng | null, q?: string) =>
-    ['places', type, at ? `${at.lat.toFixed(3)},${at.lng.toFixed(3)}` : null, q ?? ''] as const,
+  places: (type: ProviderType, at: LatLng | null, q?: string) => ['places', type, roundLocation(at), q ?? ''] as const,
   place: (id: string) => ['place', id] as const,
   vehicles: ['vehicles'] as const,
+  shop: (filters: ShopFilters, at: LatLng | null) => ['shop', filters, roundLocation(at)] as const,
+  shopItem: (id: string) => ['shop', 'item', id] as const,
+  orders: (scope: 'open' | 'history') => ['orders', scope] as const,
+  order: (id: string) => ['order', id] as const,
 };
+
+function roundLocation(at: LatLng | null) {
+  return at ? `${at.lat.toFixed(3)},${at.lng.toFixed(3)}` : null;
+}
 
 export function useActiveRequest() {
   return useQuery({
@@ -85,8 +97,24 @@ export function useRemoveVehicle() {
   });
 }
 
-export function estimate(input: EstimateRequestInput) {
-  return api.post<Estimate>('/v1/requests/estimate', input);
+/** The price range nearby providers would charge, refreshed as the request changes. */
+export function usePriceGuide(input: EstimateRequestInput | null) {
+  return useQuery({
+    queryKey: [
+      'price-guide',
+      input?.service,
+      input?.job,
+      input?.issue,
+      roundLocation(input?.pickup ?? null),
+      roundLocation(input?.dropoff ?? null),
+      input?.fuel?.fuelType,
+      input?.fuel?.litres,
+    ],
+    enabled: !!input,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    queryFn: () => api.post<PriceGuide>('/v1/requests/estimate', input!),
+  });
 }
 
 export function useCreateRequest() {
@@ -126,4 +154,73 @@ export function useRateRequest(id: string) {
 
 export function updateProfile(input: { fullName?: string; email?: string | null }) {
   return api.patch<UserDTO>('/v1/me', input);
+}
+
+/* ---------- Shop ---------- */
+
+export interface ShopFilters {
+  kind?: CatalogKind;
+  category?: CatalogCategory;
+  q?: string;
+  providerId?: string;
+  sort?: 'distance' | 'price';
+}
+
+export function useShopItems(filters: ShopFilters, at: LatLng | null) {
+  return useQuery({
+    queryKey: keys.shop(filters, at),
+    enabled: !!at,
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      api.get<ShopItemDTO[]>('/v1/shop/items', {
+        query: { ...filters, q: filters.q || undefined, lat: at!.lat, lng: at!.lng, radiusKm: 25 },
+      }),
+  });
+}
+
+export function useShopItem(id: string, at: LatLng | null) {
+  return useQuery({
+    // Keyed on the position too, so the distance fills in once the phone knows where it is.
+    queryKey: [...keys.shopItem(id), roundLocation(at)],
+    placeholderData: keepPreviousData,
+    queryFn: () => api.get<ShopItemDTO>(`/v1/shop/items/${id}`, { query: { lat: at?.lat, lng: at?.lng } }),
+  });
+}
+
+export function useOrders(scope: 'open' | 'history') {
+  return useQuery({
+    queryKey: keys.orders(scope),
+    queryFn: () => api.get<OrderDTO[]>('/v1/orders', { query: { scope } }),
+    refetchInterval: scope === 'open' ? 30_000 : false,
+  });
+}
+
+export function useOrder(id: string) {
+  return useQuery({
+    queryKey: keys.order(id),
+    queryFn: () => api.get<OrderDTO>(`/v1/orders/${id}`),
+    refetchInterval: 30_000,
+  });
+}
+
+export function usePlaceOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateOrderInput) => api.post<OrderDTO>('/v1/orders', input),
+    onSuccess: (order) => {
+      qc.setQueryData(keys.order(order.id), order);
+      void qc.invalidateQueries({ queryKey: ['orders'] });
+    },
+  });
+}
+
+export function useCancelOrder(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string | null) => api.post<OrderDTO>(`/v1/orders/${id}/cancel`, { reason }),
+    onSuccess: (order) => {
+      qc.setQueryData(keys.order(id), order);
+      void qc.invalidateQueries({ queryKey: ['orders'] });
+    },
+  });
 }

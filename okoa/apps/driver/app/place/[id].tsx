@@ -4,6 +4,7 @@ import {
   Card,
   colors,
   Divider,
+  Icon,
   Map,
   openDirections,
   openWhatsApp,
@@ -18,7 +19,15 @@ import {
   useCurrentLocation,
   VerifiedBadge,
 } from '@okoa/mobile';
-import { formatDistance, formatMoney, PROVIDER_TYPE_CONFIG, type ServiceKind } from '@okoa/shared';
+import {
+  formatDistance,
+  formatMoney,
+  hasRate,
+  PROVIDER_RATE_KEYS,
+  PROVIDER_TYPE_CONFIG,
+  RATE_FIELD_CONFIG,
+  type ServiceKind,
+} from '@okoa/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { usePlace } from '@/api';
@@ -43,6 +52,7 @@ export default function PlaceDetail() {
   const config = PROVIDER_TYPE_CONFIG[place.type];
   const service = DISPATCH_SERVICE[place.type];
   const phone = place.contactPhone;
+  const prices = PROVIDER_RATE_KEYS[place.type].filter((k) => hasRate(place.rates, k));
 
   return (
     <Screen padded={false}>
@@ -117,6 +127,50 @@ export default function PlaceDetail() {
               ))
             : null}
         </Card>
+
+        {prices.length ? (
+          <View>
+            <SectionTitle>Prices</SectionTitle>
+            <Card style={{ gap: space.md }}>
+              {prices.map((key) => {
+                const field = RATE_FIELD_CONFIG[key];
+                return (
+                  <Row key={key} justify="space-between" gap={space.md}>
+                    <Text color={colors.inkSoft} style={{ flex: 1 }}>
+                      {field.label}
+                    </Text>
+                    <Text variant="bodyStrong">
+                      {formatMoney(place.rates[key]!)}
+                      {field.unit ? ` ${field.unit}` : ''}
+                    </Text>
+                  </Row>
+                );
+              })}
+              <Text variant="caption" color={colors.muted}>
+                Set by the business. Repairs are priced after diagnosis and agreed with you first.
+              </Text>
+            </Card>
+          </View>
+        ) : null}
+
+        {place.catalogCount ? (
+          <Card
+            onPress={() =>
+              router.push({ pathname: '/shop/store/[id]', params: { id: place.id, name: place.businessName } })
+            }
+          >
+            <Row gap={space.md}>
+              <Icon name="pricetags-outline" size={22} color={colors.brand} />
+              <View style={{ flex: 1 }}>
+                <Text variant="bodyStrong">Shop parts and services</Text>
+                <Text variant="caption" color={colors.muted}>
+                  {place.catalogCount === 1 ? '1 item' : `${place.catalogCount} items`} with prices, order in the app
+                </Text>
+              </View>
+              <Icon name="chevron-forward" size={18} color={colors.subtle} />
+            </Row>
+          </Card>
+        ) : null}
 
         {place.services.length ? (
           <View>

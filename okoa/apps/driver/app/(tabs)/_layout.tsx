@@ -26,6 +26,7 @@ export default function TabsLayout() {
         name="index"
         options={{ title: 'Home', headerShown: false, tabBarIcon: tabIcon('home', 'home-outline') }}
       />
+      <Tabs.Screen name="shop" options={{ title: 'Shop', tabBarIcon: tabIcon('pricetags', 'pricetags-outline') }} />
       <Tabs.Screen name="activity" options={{ title: 'Activity', tabBarIcon: tabIcon('time', 'time-outline') }} />
       <Tabs.Screen name="account" options={{ title: 'Account', tabBarIcon: tabIcon('person', 'person-outline') }} />
     </Tabs>
