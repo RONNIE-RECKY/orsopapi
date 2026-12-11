@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     ...typeScale.body,
     color: colors.ink,
     paddingVertical: space.sm,
-    ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
+    ...(Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : null),
   },
   otpRow: { flexDirection: 'row', gap: space.sm, justifyContent: 'space-between' },
   otpBox: {
