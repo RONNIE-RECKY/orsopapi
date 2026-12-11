@@ -1,12 +1,13 @@
-import { Button, Card, colors, IconBadge, radius, Row, space, Text } from '@okoa/mobile';
+import { Button, Card, colors, IconBadge, PriceLines, radius, Row, space, Text } from '@okoa/mobile';
 import {
   formatDistance,
   formatEta,
   formatMoney,
-  ISSUE_LABEL,
+  JOB_TYPE_CONFIG,
+  jobTitle,
   ROAD_DISTANCE_FACTOR,
-  SERVICE_KIND_CONFIG,
   type OfferDTO,
+  type Quote,
 } from '@okoa/shared';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -32,14 +33,14 @@ export function OfferCard({
   const remainingMs = Math.max(0, new Date(offer.expiresAt).getTime() - now);
   const seconds = Math.ceil(remainingMs / 1000);
   const { request } = offer;
-  const kind = SERVICE_KIND_CONFIG[request.service];
+  const job = JOB_TYPE_CONFIG[request.job];
   const roadMeters = offer.distanceM * ROAD_DISTANCE_FACTOR;
 
   useEffect(() => {
     if (remainingMs === 0) onExpire();
   }, [remainingMs, onExpire]);
 
-  const title = request.issue ? `${kind.label} · ${ISSUE_LABEL[request.issue]}` : kind.label;
+  const title = jobTitle(request.job, request.issue);
   const details: [string, string][] = [['Pickup', request.pickup.address ?? 'Pinned on the map']];
   if (request.dropoff) details.push(['Drop-off', request.dropoff.address ?? 'Pinned on the map']);
   if (request.fuel) details.push(['Order', `${request.fuel.litres} L of ${request.fuel.fuelType}`]);
@@ -61,7 +62,7 @@ export function OfferCard({
       </View>
 
       <Row gap={space.md} align="flex-start">
-        <IconBadge glyph={kind.icon} size={48} />
+        <IconBadge glyph={job.icon} size={48} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="micro" color={colors.brandPressed}>
             NEW JOB
@@ -82,16 +83,41 @@ export function OfferCard({
         {details.map(([label, value]) => (
           <Detail key={label} label={label} value={value} />
         ))}
-        {request.estimate ? (
-          <Detail label="Estimate" value={formatMoney(request.estimate.amount, request.estimate.currency)} strong />
-        ) : null}
       </View>
+
+      <QuoteBox quote={offer.quote} />
 
       <Row gap={space.sm}>
         <Button title="Decline" variant="secondary" size="md" style={{ flex: 1 }} onPress={onDecline} />
         <Button title="Accept job" size="md" style={{ flex: 2 }} onPress={onAccept} loading={accepting} />
       </Row>
     </Card>
+  );
+}
+
+/** What the provider will be paid, from their own prices. */
+export function QuoteBox({ quote, locked }: { quote: Quote; locked?: boolean }) {
+  const fixed = quote.mode === 'fixed';
+  return (
+    <View style={styles.quote}>
+      <Row justify="space-between" align="flex-end">
+        <View style={{ gap: 2 }}>
+          <Text variant="micro" color={colors.muted}>
+            {fixed ? (locked ? 'AGREED PRICE' : 'YOUR PRICE') : 'CALL-OUT'}
+          </Text>
+          <Text variant="title">{formatMoney(quote.amount, quote.currency)}</Text>
+        </View>
+        <Text variant="caption" color={colors.muted}>
+          {fixed ? 'Fixed' : 'Estimate'}
+        </Text>
+      </Row>
+      {fixed && quote.lines.length > 1 ? <PriceLines lines={quote.lines} currency={quote.currency} /> : null}
+      <Text variant="caption" color={colors.muted}>
+        {fixed
+          ? 'From your price list. The customer was shown this price and pays you directly.'
+          : 'Diagnose the fault, then agree the repair price with the customer before you start.'}
+      </Text>
+    </View>
   );
 }
 
@@ -112,6 +138,7 @@ const styles = StyleSheet.create({
   card: { gap: space.lg, borderWidth: 1.5, borderColor: colors.brand, overflow: 'hidden', paddingTop: space.xl },
   track: { position: 'absolute', top: 0, left: 0, right: 0, height: 4, backgroundColor: colors.brandSoft },
   bar: { height: 4, backgroundColor: colors.brand },
+  quote: { gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: colors.canvas },
   timer: {
     minWidth: 52,
     paddingHorizontal: space.sm,

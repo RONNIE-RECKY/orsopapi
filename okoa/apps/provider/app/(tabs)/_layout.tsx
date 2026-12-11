@@ -1,6 +1,7 @@
 import { colors, Icon, type IconName } from '@okoa/mobile';
 import { Tabs } from 'expo-router';
 import type { ColorValue } from 'react-native';
+import { useOrders, useProviderProfile } from '@/api';
 
 const tabIcon =
   (active: IconName, idle: IconName) =>
@@ -9,6 +10,12 @@ const tabIcon =
   );
 
 export default function TabsLayout() {
+  const { data: provider } = useProviderProfile();
+  const orders = useOrders('open');
+  const newOrders = orders.data?.filter((o) => o.status === 'placed').length ?? 0;
+  // Parts shops sell through the catalogue only, so they have no call-out jobs.
+  const takesJobs = provider?.type !== 'spare_parts';
+
   return (
     <Tabs
       screenOptions={{
@@ -26,7 +33,23 @@ export default function TabsLayout() {
         name="index"
         options={{ title: 'Home', headerShown: false, tabBarIcon: tabIcon('radio', 'radio-outline') }}
       />
-      <Tabs.Screen name="jobs" options={{ title: 'Jobs', tabBarIcon: tabIcon('briefcase', 'briefcase-outline') }} />
+      <Tabs.Screen
+        name="jobs"
+        options={{
+          title: 'Jobs',
+          href: takesJobs ? undefined : null,
+          tabBarIcon: tabIcon('briefcase', 'briefcase-outline'),
+        }}
+      />
+      <Tabs.Screen
+        name="orders"
+        options={{
+          title: 'Orders',
+          tabBarBadge: newOrders || undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.brand, fontSize: 11 },
+          tabBarIcon: tabIcon('cart', 'cart-outline'),
+        }}
+      />
       <Tabs.Screen
         name="account"
         options={{ title: 'Business', tabBarIcon: tabIcon('storefront', 'storefront-outline') }}

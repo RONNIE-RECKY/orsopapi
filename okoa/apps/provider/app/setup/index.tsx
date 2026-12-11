@@ -21,6 +21,7 @@ import {
 } from '@okoa/mobile';
 import {
   EDITABLE_PROVIDER_STATUSES,
+  JOB_TYPE_CONFIG,
   PROVIDER_STATUS_LABEL,
   PROVIDER_TYPE_CONFIG,
   type ProviderProfileDTO,
@@ -55,6 +56,7 @@ const JOURNEY: { icon: IconName; title: string; body: string }[] = [
   { icon: 'storefront', title: 'Tell us about your business', body: 'Type of business, name and owner.' },
   { icon: 'location', title: 'Location and contacts', body: 'Where you work and how customers reach you.' },
   { icon: 'document-text', title: 'Upload documents', body: 'National ID, licences and photos of your premises.' },
+  { icon: 'pricetag', title: 'Set your prices', body: 'What you charge for the jobs you take.' },
   {
     icon: 'shield-checkmark',
     title: 'Verification by our team',
@@ -102,6 +104,7 @@ function Progress({ provider }: { provider: ProviderProfileDTO }) {
   const needsFixing = provider.requirements.filter((r) => r.status === 'rejected').length;
   const detailsDone = Boolean(provider.location && provider.address && provider.contactPhone);
   const docsDone = uploaded === required.length && needsFixing === 0;
+  const pricesDone = provider.type === 'spare_parts' || provider.pricedJobs.length > 0;
 
   async function send() {
     setError(null);
@@ -141,6 +144,20 @@ function Progress({ provider }: { provider: ProviderProfileDTO }) {
         />
         <Divider inset={56} />
         <ListRow
+          icon={pricesDone ? 'checkmark-circle' : 'pricetag-outline'}
+          iconColor={pricesDone ? colors.success : colors.inkSoft}
+          title="Your prices"
+          subtitle={
+            provider.pricedJobs.length
+              ? provider.pricedJobs.map((j) => JOB_TYPE_CONFIG[j].label).join(', ')
+              : provider.type === 'spare_parts'
+                ? 'Delivery fee for shop orders'
+                : 'What you charge customers. Needed before you can go online.'
+          }
+          onPress={() => router.push('/business/prices')}
+        />
+        <Divider inset={56} />
+        <ListRow
           icon={docsDone ? 'checkmark-circle' : needsFixing ? 'alert-circle' : 'document-text-outline'}
           iconColor={docsDone ? colors.success : needsFixing ? colors.danger : colors.inkSoft}
           title="Documents"
@@ -150,6 +167,15 @@ function Progress({ provider }: { provider: ProviderProfileDTO }) {
               : `${uploaded} of ${required.length} required uploaded`
           }
           onPress={() => router.push('/business/documents')}
+        />
+      </Card>
+
+      <Card padded={false}>
+        <ListRow
+          icon="pricetags-outline"
+          title="Shop catalogue"
+          subtitle="Optional. List parts and services drivers can order from you."
+          onPress={() => router.push('/catalog')}
         />
       </Card>
 
@@ -226,7 +252,7 @@ function WhatsNext() {
   const steps = [
     'We check that names and numbers match across your documents.',
     'For garages and stations, a field officer may visit or call you.',
-    'Once approved you can go online and start receiving jobs.',
+    'Once approved you can go online and start receiving jobs. You start on a free trial.',
   ];
   return (
     <Card style={{ gap: space.md }}>

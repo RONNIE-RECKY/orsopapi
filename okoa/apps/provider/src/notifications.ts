@@ -39,7 +39,11 @@ async function register() {
   await api.post('/v1/me/push-token', { token, platform: Platform.OS });
 }
 
-type Payload = { type?: 'offer' | 'job' | 'verification'; requestId?: string };
+type Payload = {
+  type?: 'offer' | 'job' | 'verification' | 'order' | 'billing';
+  requestId?: string;
+  orderId?: string;
+};
 
 export function usePushNotifications() {
   const signedIn = useAuth((s) => s.status === 'signedIn');
@@ -52,6 +56,8 @@ export function usePushNotifications() {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data as Payload | undefined;
       if (data?.type === 'job' && data.requestId) router.push(`/job/${data.requestId}`);
+      else if (data?.type === 'order' && data.orderId) router.push(`/order/${data.orderId}`);
+      else if (data?.type === 'billing') router.push('/billing');
       else router.navigate('/');
     });
     return () => sub.remove();

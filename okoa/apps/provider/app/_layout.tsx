@@ -26,8 +26,15 @@ function Navigator() {
   useRealtimeConnection();
   usePushNotifications();
 
+  useSocketEvent('order:updated', (order) => {
+    queryClient.setQueryData(keys.order(order.id), order);
+    void queryClient.invalidateQueries({ queryKey: ['orders'] });
+    void queryClient.invalidateQueries({ queryKey: keys.stats });
+  });
+
   useSocketEvent('provider:status', ({ status: next }) => {
     void queryClient.invalidateQueries({ queryKey: keys.profile });
+    void queryClient.invalidateQueries({ queryKey: keys.billing });
     // Dispatch rooms are assigned on connect, so pick up the new status.
     if (next === 'approved') reconnectRealtime();
   });
@@ -64,11 +71,17 @@ function Navigator() {
         <Stack.Protected guard={signedIn && live}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="job/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
+          <Stack.Screen name="billing/index" options={{ title: 'Billing' }} />
+          <Stack.Screen name="billing/pay" options={{ title: 'Pay', presentation: 'modal' }} />
         </Stack.Protected>
 
         <Stack.Protected guard={signedIn && !!profile.data}>
           <Stack.Screen name="business/details" options={{ title: 'Business details' }} />
+          <Stack.Screen name="business/prices" options={{ title: 'Prices' }} />
           <Stack.Screen name="business/documents" options={{ title: 'Documents' }} />
+          <Stack.Screen name="catalog/index" options={{ title: 'Shop catalogue' }} />
+          <Stack.Screen name="catalog/[id]" options={{ title: 'Item' }} />
         </Stack.Protected>
       </Stack>
     </>

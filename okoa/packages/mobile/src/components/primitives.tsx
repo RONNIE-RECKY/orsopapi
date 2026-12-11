@@ -217,6 +217,80 @@ export function Chip({
   );
 }
 
+/** A compact two-to-four way switch, e.g. Current / History. */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string; badge?: number }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View style={styles.segment} accessibilityRole="tablist">
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            style={[styles.segmentItem, selected && styles.segmentActive]}
+          >
+            <Text variant="label" color={selected ? colors.ink : colors.muted}>
+              {o.label}
+            </Text>
+            {o.badge ? (
+              <View style={styles.segmentBadge}>
+                <Text variant="micro" color="#fff">
+                  {o.badge > 9 ? '9+' : o.badge}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Label and amount lines with an optional total underneath. */
+export function PriceLines({
+  lines,
+  currency,
+  total,
+  totalLabel = 'Total',
+}: {
+  lines: { label: string; amount: number }[];
+  currency: string;
+  total?: number;
+  totalLabel?: string;
+}) {
+  const money = (n: number) => `${currency} ${Math.round(n).toLocaleString('en-US')}`;
+  return (
+    <View style={{ gap: space.xs }}>
+      {lines.map((l, i) => (
+        <Row key={`${l.label}-${i}`} justify="space-between" gap={space.md}>
+          <Text variant="caption" color={colors.muted} style={{ flex: 1 }}>
+            {l.label}
+          </Text>
+          <Text variant="caption" color={colors.inkSoft}>
+            {money(l.amount)}
+          </Text>
+        </Row>
+      ))}
+      {total !== undefined ? (
+        <Row justify="space-between" style={styles.priceTotal}>
+          <Text variant="bodyStrong">{totalLabel}</Text>
+          <Text variant="bodyStrong">{money(total)}</Text>
+        </Row>
+      ) : null}
+    </View>
+  );
+}
+
 /* ---------- Lists ---------- */
 
 export function ListRow({
@@ -406,6 +480,32 @@ export function Notice({ tone = 'info', title, body }: { tone?: Tone; title: str
 }
 
 const styles = StyleSheet.create({
+  segment: { flexDirection: 'row', padding: 4, borderRadius: radius.md, backgroundColor: colors.line },
+  segmentItem: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: space.xs,
+    paddingVertical: space.sm,
+    borderRadius: radius.sm,
+  },
+  segmentActive: { backgroundColor: colors.surface },
+  segmentBadge: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: colors.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  priceTotal: {
+    marginTop: space.xs,
+    paddingTop: space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
   button: {
     minHeight: 54,
     borderRadius: radius.md,

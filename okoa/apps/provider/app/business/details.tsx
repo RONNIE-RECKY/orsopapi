@@ -37,12 +37,6 @@ export default function BusinessDetails() {
   return <DetailsForm provider={provider} />;
 }
 
-const toText = (n: number | undefined) => (n ? String(n) : '');
-const toAmount = (s: string) => {
-  const n = Number(s.replace(/[^\d]/g, ''));
-  return Number.isFinite(n) && n > 0 ? n : undefined;
-};
-
 function DetailsForm({ provider }: { provider: ProviderProfileDTO }) {
   const userPhone = useAuth((s) => s.user?.phone ?? '');
   const update = useUpdateProvider();
@@ -60,8 +54,6 @@ function DetailsForm({ provider }: { provider: ProviderProfileDTO }) {
   const [services, setServices] = useState<string[]>(provider.services);
   const [radiusKm, setRadiusKm] = useState(provider.serviceRadiusKm);
   const [mobile, setMobile] = useState(provider.offersMobileService);
-  const [petrol, setPetrol] = useState(toText(provider.fuelPrices?.petrol));
-  const [diesel, setDiesel] = useState(toText(provider.fuelPrices?.diesel));
   const [error, setError] = useState<string | null>(null);
 
   const serviceOptions = [...new Set([...cfg.suggestedServices, ...services])];
@@ -104,7 +96,6 @@ function DetailsForm({ provider }: { provider: ProviderProfileDTO }) {
     };
     if (cfg.dispatchable) input.serviceRadiusKm = radiusKm;
     if (canTravel) input.offersMobileService = mobile;
-    if (provider.type === 'fuel_station') input.fuelPrices = { petrol: toAmount(petrol), diesel: toAmount(diesel) };
     try {
       await update.mutateAsync(input);
       if (router.canGoBack()) router.back();
@@ -208,20 +199,6 @@ function DetailsForm({ provider }: { provider: ProviderProfileDTO }) {
         editable={editable}
         maxLength={500}
       />
-
-      {provider.type === 'fuel_station' ? (
-        <Card style={{ gap: space.lg }}>
-          <Text variant="heading">Pump prices (UGX per litre)</Text>
-          <Row gap={space.md} align="flex-start">
-            <View style={{ flex: 1 }}>
-              <TextField label="Petrol" value={petrol} onChangeText={setPetrol} keyboardType="number-pad" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <TextField label="Diesel" value={diesel} onChangeText={setDiesel} keyboardType="number-pad" />
-            </View>
-          </Row>
-        </Card>
-      ) : null}
 
       {cfg.dispatchable ? (
         <Card style={{ gap: space.lg }}>

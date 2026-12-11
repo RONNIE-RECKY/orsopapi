@@ -1,10 +1,10 @@
 import { Card, colors, Icon, IconBadge, Pill, Row, space, Text, timeAgo, type Tone } from '@okoa/mobile';
 import {
   formatMoney,
-  ISSUE_LABEL,
   isActiveRequest,
+  JOB_TYPE_CONFIG,
+  jobTitle,
   providerStatusLabel,
-  SERVICE_KIND_CONFIG,
   type RequestStatus,
   type ServiceRequestDTO,
 } from '@okoa/shared';
@@ -23,9 +23,9 @@ export const JOB_STATUS_TONE: Record<RequestStatus, Tone> = {
 };
 
 export function JobCard({ job, highlight }: { job: ServiceRequestDTO; highlight?: boolean }) {
-  const kind = SERVICE_KIND_CONFIG[job.service];
+  const icon = JOB_TYPE_CONFIG[job.job].icon;
   const active = isActiveRequest(job.status);
-  const amount = job.finalAmount ?? job.estimate?.amount ?? null;
+  const amount = job.finalAmount ?? job.quote?.amount ?? null;
   const subtitle = [job.customer?.name, job.pickup.address, timeAgo(job.createdAt)].filter(Boolean).join(' · ');
 
   return (
@@ -35,14 +35,14 @@ export function JobCard({ job, highlight }: { job: ServiceRequestDTO; highlight?
     >
       <Row gap={space.md}>
         <IconBadge
-          glyph={kind.icon}
+          glyph={icon}
           color={active ? colors.brand : colors.inkSoft}
           background={active ? colors.brandSoft : colors.canvas}
         />
         <View style={{ flex: 1, gap: 2 }}>
           <Row justify="space-between">
             <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
-              {job.issue ? `${kind.label} · ${ISSUE_LABEL[job.issue]}` : kind.label}
+              {jobTitle(job.job, job.issue)}
             </Text>
             {amount !== null ? (
               <Text variant="bodyStrong" color={job.status === 'completed' ? colors.ink : colors.muted}>

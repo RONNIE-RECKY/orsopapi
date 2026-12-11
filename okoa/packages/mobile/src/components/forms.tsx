@@ -1,5 +1,13 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  type TextInputInstance,
+  type TextInputProps,
+} from 'react-native';
 import { colors, radius, space, type as typeScale } from '../theme';
 import { Text } from './primitives';
 
@@ -69,6 +77,36 @@ export function TextField({
         </Text>
       ) : null}
     </View>
+  );
+}
+
+const groupDigits = (n: number) => n.toLocaleString('en-US');
+
+/**
+ * Whole-shilling amounts with thousands separators as you type. Reports
+ * undefined while the field is empty so callers can tell "not set" from zero.
+ */
+export function AmountField({
+  value,
+  onChange,
+  currency = 'UGX',
+  ...rest
+}: Omit<TextFieldProps, 'value' | 'onChange' | 'onChangeText' | 'keyboardType' | 'prefix'> & {
+  value: number | undefined;
+  onChange: (value: number | undefined) => void;
+  currency?: string;
+}) {
+  return (
+    <TextField
+      {...rest}
+      value={value === undefined ? '' : groupDigits(value)}
+      onChangeText={(text) => {
+        const digits = text.replace(/[^\d]/g, '').slice(0, 10);
+        onChange(digits ? Number(digits) : undefined);
+      }}
+      keyboardType="number-pad"
+      prefix={<Text color={colors.muted}>{currency}</Text>}
+    />
   );
 }
 
@@ -171,7 +209,14 @@ const styles = StyleSheet.create({
   fieldMultiline: { alignItems: 'flex-start', paddingVertical: space.sm },
   fieldFocused: { borderColor: colors.brand, borderWidth: 1.5 },
   fieldError: { borderColor: colors.danger },
-  input: { flex: 1, ...typeScale.body, color: colors.ink, paddingVertical: space.sm },
+  // The field's own border shows focus, so the browser outline is dropped in the web preview.
+  input: {
+    flex: 1,
+    ...typeScale.body,
+    color: colors.ink,
+    paddingVertical: space.sm,
+    ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
+  },
   otpRow: { flexDirection: 'row', gap: space.sm, justifyContent: 'space-between' },
   otpBox: {
     flex: 1,

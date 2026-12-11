@@ -1,4 +1,5 @@
 import {
+  Button,
   colors,
   errorMessage,
   Icon,
@@ -19,7 +20,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   keys,
@@ -111,6 +121,7 @@ export default function Home() {
         contentContainerStyle={{ padding: space.lg, gap: space.xl, paddingBottom: space.xxxl }}
       >
         {error ? <Notice tone="warning" title={error} /> : null}
+        <AccountAlerts provider={provider} />
 
         {activeJob ? (
           <View>
@@ -267,6 +278,36 @@ function Offline({ provider }: { provider: ProviderProfileDTO }) {
   );
 }
 
+/** Things that stop the business getting work, with the way to fix them. */
+function AccountAlerts({ provider }: { provider: ProviderProfileDTO }) {
+  const takesJobs = PROVIDER_TYPE_CONFIG[provider.type].dispatchable && provider.offersMobileService;
+  if (provider.billingOverdue) {
+    return (
+      <View style={{ gap: space.sm }}>
+        <Notice
+          tone="danger"
+          title="Your account is paused"
+          body="Your Okoa balance is overdue. Pay it to receive jobs and shop orders again."
+        />
+        <Button title="Pay now" size="md" onPress={() => router.push('/billing')} />
+      </View>
+    );
+  }
+  if (takesJobs && !provider.pricedJobs.length) {
+    return (
+      <View style={{ gap: space.sm }}>
+        <Notice
+          tone="warning"
+          title="Set your prices to receive jobs"
+          body="Customers see your price before they ask for help. You are only offered the jobs you have priced."
+        />
+        <Button title="Set prices" size="md" variant="secondary" onPress={() => router.push('/business/prices')} />
+      </View>
+    );
+  }
+  return null;
+}
+
 /** Background location keeps offers coming when the app is not on screen. */
 function BackgroundHint() {
   const [needed, setNeeded] = useState(false);
@@ -313,6 +354,23 @@ function Today() {
         <Text color={colors.muted}>This week</Text>
         <Text variant="bodyStrong">{formatMoney(data.earningsWeek, data.currency)}</Text>
       </Row>
+      {data.openOrders ? (
+        <Pressable
+          onPress={() => router.push('/orders')}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.week, pressed && { opacity: 0.85 }]}
+        >
+          <Row justify="space-between">
+            <Row gap={space.sm}>
+              <Icon name="cart-outline" size={18} color={colors.brand} />
+              <Text variant="bodyStrong">
+                {data.openOrders === 1 ? '1 open shop order' : `${data.openOrders} open shop orders`}
+              </Text>
+            </Row>
+            <Icon name="chevron-forward" size={18} color={colors.subtle} />
+          </Row>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  AmountField,
   Avatar,
   Button,
   callNumber,
@@ -18,7 +19,6 @@ import {
   space,
   Stars,
   Text,
-  TextField,
   useSocketEvent,
   useWatchRequest,
   type MapMarker,
@@ -33,11 +33,11 @@ import {
   formatPhone,
   ISSUE_LABEL,
   isActiveRequest,
+  JOB_TYPE_CONFIG,
   nextProviderStatus,
   providerActionLabel,
   providerStatusLabel,
   ROAD_DISTANCE_FACTOR,
-  SERVICE_KIND_CONFIG,
   type LatLng,
   type ServiceRequestDTO,
 } from '@okoa/shared';
@@ -49,6 +49,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keys, useAdvanceJob, useCancelJob, useJob } from '@/api';
 import { ActionSheet } from '@/components/ActionSheet';
 import { JOB_STATUS_TONE } from '@/components/JobCard';
+import { QuoteBox } from '@/components/OfferCard';
 import { usePosition } from '@/location';
 
 type Step = 'en_route' | 'arrived' | 'in_progress' | 'completed';
@@ -119,7 +120,7 @@ export default function JobScreen() {
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: insets.bottom + space.xxl }}
       >
         <View style={{ gap: space.xs }}>
-          <Pill label={SERVICE_KIND_CONFIG[job.service].label} tone={JOB_STATUS_TONE[job.status]} />
+          <Pill label={JOB_TYPE_CONFIG[job.job].label} tone={JOB_STATUS_TONE[job.status]} />
           <Text variant="title">{providerStatusLabel(job.status, job.service)}</Text>
           {toTarget !== null && (job.status === 'accepted' || job.status === 'en_route' || towing) ? (
             <Text color={colors.muted}>
@@ -130,6 +131,7 @@ export default function JobScreen() {
         </View>
 
         {assigned ? <CustomerCard job={job} target={target} towing={towing} /> : null}
+        {assigned && job.quote ? <QuoteBox quote={job.quote} locked /> : null}
         {assigned ? <NextStep job={job} /> : null}
         {job.status === 'completed' ? <Summary job={job} /> : null}
         {job.status === 'cancelled' ? (
@@ -213,19 +215,21 @@ function NextStep({ job }: { job: ServiceRequestDTO }) {
   const advance = useAdvanceJob(job.id);
   const next = nextProviderStatus(job.status) as Step | null;
   const label = providerActionLabel(job.status, job.service);
-  const [amount, setAmount] = useState(job.estimate ? String(job.estimate.amount) : '');
+  const quote = job.quote;
+  // Repairs are charged at whatever was agreed after diagnosis; fixed jobs at the locked price.
+  const agreed = quote?.mode !== 'fixed';
+  const [amount, setAmount] = useState<number | undefined>(quote?.amount);
   const [error, setError] = useState<string | null>(null);
   if (!next || !label) return null;
 
   const finishing = next === 'completed';
-  const finalAmount = Number(amount.replace(/[^\d]/g, ''));
-  const amountValid = !finishing || (Number.isFinite(finalAmount) && finalAmount > 0);
+  const amountValid = !finishing || !agreed || (amount !== undefined && amount > 0);
 
   async function go() {
     if (!next) return;
     setError(null);
     try {
-      await advance.mutateAsync(finishing ? { status: next, finalAmount } : { status: next });
+      await advance.mutateAsync(finishing && agreed ? { status: next, finalAmount: amount } : { status: next });
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -233,17 +237,25 @@ function NextStep({ job }: { job: ServiceRequestDTO }) {
 
   return (
     <View style={{ gap: space.md }}>
-      {finishing ? (
+      {finishing && agreed ? (
         <Card style={{ gap: space.md }}>
-          <Text variant="heading">What did the customer pay?</Text>
-          <TextField
+          <Text variant="heading">Total agreed with the customer</Text>
+          <AmountField
             value={amount}
-            onChangeText={setAmount}
-            keyboardType="number-pad"
-            prefix={<Text color={colors.muted}>UGX</Text>}
-            hint={job.estimate ? `Estimate was ${formatMoney(job.estimate.amount, job.estimate.currency)}` : undefined}
+            onChange={setAmount}
+            currency={job.currency}
+            hint={
+              quote
+                ? `Include your call-out of ${formatMoney(quote.amount, quote.currency)} and the repair you agreed.`
+                : 'What the customer paid you for this job.'
+            }
           />
         </Card>
+      ) : null}
+      {finishing && !agreed && quote ? (
+        <Text variant="caption" color={colors.muted} align="center">
+          The customer pays you {formatMoney(quote.amount, quote.currency)}, the price you accepted.
+        </Text>
       ) : null}
       {error ? <Notice tone="danger" title={error} /> : null}
       <Button title={label} onPress={go} loading={advance.isPending} disabled={!amountValid} />
@@ -258,6 +270,16 @@ function Summary({ job }: { job: ServiceRequestDTO }) {
         <Text color={colors.muted}>Amount paid</Text>
         <Text variant="title">{formatMoney(job.finalAmount ?? 0, job.currency)}</Text>
       </Row>
+      {job.serviceFee ? (
+        <Row justify="space-between" gap={space.md}>
+          <Text variant="caption" color={colors.muted} style={{ flex: 1 }}>
+            Okoa service fee, added to your account
+          </Text>
+          <Text variant="caption" color={colors.inkSoft}>
+            {formatMoney(job.serviceFee, job.currency)}
+          </Text>
+        </Row>
+      ) : null}
       <Divider />
       {job.rating ? (
         <View style={{ gap: space.xs }}>
@@ -287,8 +309,13 @@ function Details({ job }: { job: ServiceRequestDTO }) {
   rows.push(['Pickup', job.pickup.address ?? 'Pinned on the map']);
   if (job.dropoff) rows.push(['Drop-off', job.dropoff.address ?? 'Pinned on the map']);
   if (job.notes) rows.push(['Notes', job.notes]);
-  if (job.estimate && job.status !== 'completed') {
-    rows.push(['Estimate', formatMoney(job.estimate.amount, job.estimate.currency)]);
+  if (job.quote && job.status !== 'completed') {
+    rows.push([
+      'Price',
+      job.quote.mode === 'fixed'
+        ? `${formatMoney(job.quote.amount, job.quote.currency)}, fixed`
+        : `Call-out ${formatMoney(job.quote.amount, job.quote.currency)}, repair agreed on site`,
+    ]);
   }
 
   return (

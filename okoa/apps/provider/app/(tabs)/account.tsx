@@ -3,6 +3,7 @@ import {
   Card,
   colors,
   Divider,
+  formatDate,
   IconBadge,
   ListRow,
   openWhatsApp,
@@ -15,11 +16,18 @@ import {
   useAuth,
   VerifiedBadge,
 } from '@okoa/mobile';
-import { formatPhone, PROVIDER_TYPE_CONFIG } from '@okoa/shared';
+import {
+  BILLING_STANDING_LABEL,
+  formatMoney,
+  formatPhone,
+  JOB_TYPE_CONFIG,
+  PROVIDER_TYPE_CONFIG,
+  type BillingSummaryDTO,
+} from '@okoa/shared';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import { useProviderProfile, useSetAvailability } from '@/api';
+import { useBilling, useCatalog, useProviderProfile, useSetAvailability } from '@/api';
 import { stopBackgroundUpdates } from '@/location';
 import { SUPPORT_PHONE } from '@/support';
 
@@ -27,6 +35,8 @@ export default function Account() {
   const user = useAuth((s) => s.user);
   const { data: provider } = useProviderProfile();
   const availability = useSetAvailability();
+  const catalog = useCatalog();
+  const billing = useBilling();
   if (!provider) return null;
 
   const cfg = PROVIDER_TYPE_CONFIG[provider.type];
@@ -76,10 +86,49 @@ export default function Account() {
           />
           <Divider inset={64} />
           <ListRow
+            icon="pricetag-outline"
+            title="Prices"
+            subtitle={
+              provider.pricedJobs.length
+                ? provider.pricedJobs.map((j) => JOB_TYPE_CONFIG[j].label).join(', ')
+                : provider.type === 'spare_parts'
+                  ? 'Delivery fee for shop orders'
+                  : 'Not set: you won’t receive jobs'
+            }
+            onPress={() => router.push('/business/prices')}
+          />
+          <Divider inset={64} />
+          <ListRow
             icon="document-text-outline"
             title="Documents"
             subtitle={pendingDocs ? `${pendingDocs} awaiting review` : 'All verified'}
             onPress={() => router.push('/business/documents')}
+          />
+        </Card>
+      </View>
+
+      <View>
+        <SectionTitle>Shop and billing</SectionTitle>
+        <Card padded={false}>
+          <ListRow
+            icon="pricetags-outline"
+            title="Shop catalogue"
+            subtitle={
+              catalog.data
+                ? catalog.data.length
+                  ? `${catalog.data.length} ${catalog.data.length === 1 ? 'item' : 'items'} listed`
+                  : 'List the parts and services you sell'
+                : null
+            }
+            onPress={() => router.push('/catalog')}
+          />
+          <Divider inset={64} />
+          <ListRow
+            icon="wallet-outline"
+            iconColor={billing.data?.standing === 'overdue' ? colors.danger : colors.inkSoft}
+            title="Billing"
+            subtitle={billingSubtitle(billing.data)}
+            onPress={() => router.push('/billing')}
           />
         </Card>
       </View>
@@ -113,4 +162,12 @@ export default function Account() {
       </Text>
     </Screen>
   );
+}
+
+function billingSubtitle(summary: BillingSummaryDTO | undefined): string | null {
+  if (!summary) return null;
+  const { standing, balance, plan } = summary;
+  if (standing === 'trial' && summary.trialEndsAt) return `Free trial until ${formatDate(summary.trialEndsAt)}`;
+  if (balance > 0) return `${formatMoney(balance, plan.currency)} · ${BILLING_STANDING_LABEL[standing]}`;
+  return BILLING_STANDING_LABEL[standing];
 }
