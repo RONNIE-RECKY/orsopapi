@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Katale market delivery</title>
+<meta name="claude:search" content="A working prototype of a food market delivery app for Kampala. Buyers browse fresh vegetables, fruits, matooke, grains, beans, fish and spices from nearby markets, compare vendors selling the same item, and order for delivery. Separate vendor, boda rider and admin sides manage stalls, deliveries and approvals. Looks like a mobile grocery marketplace app in deep green, banana yellow and tomato red.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fbf7ee,#0f1a14);--card:light-dark(#ffffff,#17261d);--ink:light-dark(#18231c,#eef3ec);--mute:light-dark(#5d6b61,#a5b4a9);
+--line:light-dark(#e6dfcf,#284034);--green:#12452f;--greenT:light-dark(#12452f,#7fd3a0);--yellow:#f6c437;--red:#e2412c;--redT:light-dark(#c9321e,#ff7a63)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+h1,h2,h3{line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:800;letter-spacing:-.02em}
+h2{font-size:22px;font-weight:800;margin:28px 0 12px}
+h3{font-size:17px;font-weight:700}
+.mute{color:var(--mute)}.small{font-size:14px}
+header.top{background:var(--green);color:#fff}
+header .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:10px}
+.brand{font-weight:800;font-size:24px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;margin-right:auto}
+.brand svg{width:30px;height:30px}
+.roles{display:flex;gap:4px;background:rgba(255,255,255,.1);padding:4px;border-radius:12px;flex-wrap:wrap}
+.roles button{border:0;background:none;color:#fff;padding:8px 14px;border-radius:9px;min-height:40px;font-weight:600}
+.roles button[aria-pressed=true]{background:var(--yellow);color:#1b1a10}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-block:10px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:15}
+.tabs button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 16px;min-height:44px;font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.badge{display:inline-block;background:var(--red);color:#fff;border-radius:999px;font-size:13px;padding:0 7px;margin-left:6px}
+main{padding-bottom:60px}
+.hero{background:var(--green);color:#fff}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:end;padding-top:28px}
+.hero p{color:#d6eadc;max-width:40ch}
+.hero svg{display:block;width:100%;height:auto}
+.hero label{display:block;font-size:14px;color:#d6eadc;margin:14px 0 4px}
+@media(max-width:760px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.hero svg{max-height:200px}}
+select,input,textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
+.hero select{background:#fff;color:#18231c;border:0;max-width:340px}
+.btn{border:0;border-radius:10px;padding:10px 16px;min-height:44px;font-weight:700;background:var(--green);color:#fff}
+:root .btn{background:light-dark(#12452f,#2f8a5a)}
+.btn.y{background:var(--yellow);color:#1b1a10}.btn.r{background:var(--red);color:#fff}
+.btn.o{background:none;border:1px solid var(--line);color:var(--ink)}
+.btn.sm{min-height:38px;padding:6px 12px;font-size:14px}
+.mkrow{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.mk{flex:0 0 220px;scroll-snap-align:start;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:4px}
+.mk[aria-pressed=true]{border-color:var(--red)}
+.mk b{font-size:17px}
+.km{font-size:28px;font-weight:800;color:var(--greenT);line-height:1}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;min-height:40px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--yellow);border-color:var(--yellow);color:#1b1a10}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;text-align:left;display:grid;gap:6px;align-content:start}
+.pc:hover{border-color:var(--greenT)}
+.ic{width:100%;aspect-ratio:16/10;border-radius:12px;display:grid;place-items:center}
+.ic svg{width:52%;height:80%}
+.price{font-weight:800;font-size:18px}
+.price small{font-weight:500;font-size:13px;color:var(--mute)}
+.lowest{color:var(--redT);font-weight:700;font-size:13px}
+.list{display:grid;gap:10px}
+.li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.li .grow{flex:1 1 180px}
+.mini{width:48px;height:48px;border-radius:10px;display:grid;place-items:center;flex:none}
+.mini svg{width:70%;height:70%}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:38px;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--bg);font-weight:800}
+.sheet{position:fixed;inset:0;background:rgba(10,20,14,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.sheet[hidden]{display:none}
+.panel{background:var(--bg);width:min(720px,100%);max-height:88%;overflow:auto;border-radius:20px 20px 0 0;padding:20px max(16px,3vw) 28px}
+@media(min-width:760px){.sheet{align-items:center}.panel{border-radius:20px}}
+.phead{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.phead .grow{flex:1}
+.x{border:0;background:var(--card);border-radius:50%;width:44px;height:44px;font-size:22px}
+.steps{display:flex;gap:4px;margin:10px 0 4px}
+.steps i{flex:1;height:8px;border-radius:4px;background:var(--line)}
+.steps i.on{background:var(--greenT)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:20px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.stat b{display:block;font-size:34px;font-weight:800;line-height:1.1}
+.bar{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0}
+.bar span:nth-child(2){height:22px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar span:nth-child(2) i{display:block;height:100%;background:var(--red)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+form.f{display:grid;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:620px}
+form.f label{display:grid;gap:4px;font-weight:600;font-size:14px}
+.note{background:light-dark(#fff3cc,#2d2a14);border-radius:12px;padding:10px 14px;font-size:14px}
+.tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;background:var(--line)}
+.tag.g{background:#cfeedd;color:#0d3a26}.tag.y{background:var(--yellow);color:#1b1a10}.tag.r{background:#ffd9d2;color:#8a1d0e}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--card);border-radius:14px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:600}
+.toggle{width:52px;height:30px;border-radius:999px;border:0;background:var(--line);position:relative}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.toggle[aria-pressed=true]{background:#2f8a5a}.toggle[aria-pressed=true]::after{left:25px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;z-index:60;font-weight:600;max-width:90vw}
+#toast[hidden]{display:none}
+.empty{text-align:center;padding:40px 16px;color:var(--mute)}
+.inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pi{width:110px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top"><div class="wrap row">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 12 6 4h20l3 8z" fill="#f6c437"/><path d="M8 4 7 12M13 4v8M19 4v8M24 4l1 8" stroke="#e2412c" stroke-width="3"/><rect x="5" y="12" width="22" height="16" rx="2" fill="#fff"/><circle cx="11" cy="20" r="3.5" fill="#e2412c"/><circle cx="20" cy="20" r="3.5" fill="#6d9b2e"/></svg>Katale</div>
+  <nav class="roles" aria-label="App side">
+    <button data-role="buyer">Buyer</button><button data-role="vendor">Vendor</button><button data-role="rider">Rider</button><button data-role="admin">Admin</button>
+  </nav>
+</div></header>
+<nav class="tabs wrap" id="tabs" aria-label="Sections"></nav>
+<main id="main"></main>
+<div class="sheet" id="sheet" hidden><div class="panel" role="dialog" aria-modal="true" id="sheetBody"></div></div>
+<div id="toast" hidden></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ugx=n=>'UGX '+Math.round(n).toLocaleString('en-US');
+
+const CATS=[['veg','Vegetables'],['fruit','Fruits'],['staple','Matooke & tubers'],['grain','Grains & flour'],['legume','Beans & nuts'],['protein','Fish, meat & eggs'],['spice','Spices & herbs']];
+const CATN=Object.fromEntries(CATS);
+// id, name, category, unit, typical price (UGX, sample), colour
+const P=[
+['tom','Tomatoes','veg','kg',3000,'#e2412c'],['oni','Red onions','veg','kg',4000,'#9b2f5a'],['cab','Cabbage','veg','head',2000,'#8cc46b'],
+['suk','Sukuma wiki','veg','bundle',1000,'#2f7d3a'],['nak','Nakati','veg','bundle',1000,'#3f8f4a'],['dod','Dodo (amaranth)','veg','bundle',1000,'#4a7a2c'],
+['bil','Eggplant (bilinganya)','veg','kg',2500,'#5b2a6e'],['car','Carrots','veg','kg',3000,'#f08a24'],['gpe','Green pepper','veg','kg',5000,'#3fa34d'],['ntu','Garden eggs (entula)','veg','kg',3000,'#c9d36a'],
+['ndz','Sweet bananas (ndizi)','fruit','bunch',5000,'#f6c437'],['pin','Pineapple','fruit','each',4000,'#e6a817'],['man','Mangoes','fruit','kg',3000,'#f4a316'],
+['pas','Passion fruit','fruit','kg',6000,'#6b2d5c'],['avo','Avocado','fruit','each',1000,'#4f7a28'],['wat','Watermelon','fruit','each',8000,'#3c8d3f'],
+['jak','Jackfruit','fruit','piece',5000,'#c8b02e'],['ora','Oranges','fruit','kg',3500,'#f59b1b'],['pap','Papaya','fruit','each',3000,'#f2803a'],
+['mat','Matooke','staple','medium bunch',25000,'#6d9b2e'],['ipo','Irish potatoes','staple','kg',2500,'#c79a5b'],['spo','Sweet potatoes','staple','kg',2000,'#b4573a'],
+['cas','Cassava','staple','kg',1500,'#d8c7a3'],['yam','Yams','staple','kg',3500,'#8a6a4a'],
+['pos','Maize flour (posho)','grain','kg',2800,'#e9cf6a'],['ric','Rice (super)','grain','kg',4500,'#d9cfb4'],['mil','Millet flour','grain','kg',5000,'#a8835a'],['caf','Cassava flour','grain','kg',3000,'#d6c9a6'],
+['bea','Beans (nambale)','legume','kg',4500,'#8e3b2e'],['gnu','Groundnuts','legume','kg',7000,'#c48a52'],['gnp','Groundnut paste','legume','500 g',6000,'#a8692f'],
+['pea','Dry peas','legume','kg',6000,'#9bab4e'],['sim','Simsim','legume','kg',9000,'#d8c48a'],
+['til','Tilapia (fresh)','protein','kg',14000,'#7b95a8'],['muk','Silver fish (mukene)','protein','kg',8000,'#9aa6ae'],['smf','Smoked fish','protein','piece',10000,'#8a5a33'],
+['egs','Eggs','protein','tray of 30',13000,'#e0b878'],['bef','Beef','protein','kg',18000,'#a8323a'],['chk','Local chicken','protein','each',35000,'#b9773f'],
+['gin','Ginger','spice','kg',6000,'#d4a55a'],['gar','Garlic','spice','kg',10000,'#cfc2a8'],['chi','Hot pepper (kamulali)','spice','250 g',1500,'#d7261e'],
+['dha','Coriander (dhania)','spice','bundle',500,'#4c9a3c'],['lem','Lemongrass','spice','bundle',1000,'#9fbf5a']
+].map(([id,n,cat,unit,price,c])=>({id,n,cat,unit,price,c}));
+
+// Approximate locations; price factor reflects each market's usual price level (sample)
+const MK=[
+{id:'nks',n:'Nakasero Market',lat:.3135,lng:32.5786,f:1.12,hrs:'Mon–Sat 6am–7pm'},
+{id:'owi',n:'Owino (St. Balikuddembe)',lat:.3105,lng:32.5770,f:.92,hrs:'Daily 6am–8pm'},
+{id:'kal',n:'Kalerwe Market',lat:.3546,lng:32.5717,f:.9,hrs:'Daily 5am–9pm'},
+{id:'nkw',n:'Nakawa Market',lat:.3290,lng:32.6145,f:1,hrs:'Daily 6am–8pm'},
+{id:'bug',n:'Bugolobi Market',lat:.3178,lng:32.6215,f:1.08,hrs:'Daily 7am–8pm'},
+{id:'wan',n:'Wandegeya Market',lat:.3337,lng:32.5714,f:1,hrs:'Daily 6am–9pm'},
+{id:'kas',n:'Kasubi Market',lat:.3290,lng:32.5530,f:.95,hrs:'Daily 6am–8pm'},
+{id:'nti',n:'Ntinda Market',lat:.3530,lng:32.6140,f:1.04,hrs:'Daily 6am–9pm'},
+{id:'nat',n:'Nateete Market',lat:.2985,lng:32.5410,f:.93,hrs:'Daily 6am–8pm'}];
+const MKM=Object.fromEntries(MK.map(m=>[m.id,m]));
+const AREAS=[['Kololo',.3310,32.5930],['Ntinda',.3540,32.6150],['Bukoto',.3480,32.5940],['Najjera',.3730,32.6230],['Kira',.3970,32.6400],['Naalya',.3720,32.6430],
+['Bugolobi',.3180,32.6200],['Muyenga',.2960,32.6110],['Kansanga',.2930,32.6050],['Munyonyo',.2550,32.6230],['Makindye',.2830,32.5900],['Mengo',.3020,32.5650],
+['Rubaga',.3030,32.5530],['Wandegeya',.3340,32.5720],['Kawempe',.3790,32.5620],['Kampala Central',.3136,32.5811]];
+const AR=Object.fromEntries(AREAS.map(a=>[a[0],{lat:a[1],lng:a[2]}]));
+const ARCH=[
+['Greens',['tom','oni','cab','suk','nak','dod','bil','car','gpe','ntu','dha']],
+['Fruits',['ndz','pin','man','pas','avo','wat','jak','ora','pap']],
+['Matooke & Tubers',['mat','ipo','spo','cas','yam','ndz']],
+['Grains & Beans',['pos','ric','mil','caf','bea','gnu','gnp','pea','sim']],
+['Fish & Eggs',['til','muk','smf','egs','bef','chk']],
+['Fresh Corner',['tom','oni','gin','gar','chi','lem','dha','avo','ipo','cab']]];
+const NAMES=['Nakato','Okello','Namusoke','Ssemakula','Achieng','Kato','Nabirye','Mukasa','Akello','Wasswa','Babirye','Tumusiime','Atim','Kizza','Nalwoga','Opio','Namubiru','Byaruhanga','Amongin','Lubega','Nansubuga','Kigozi','Auma','Mugisha'];
+const RIDERS=['Kato J.','Ssali M.','Atim R.'];
+const STEPS=[['placed','Placed'],['packing','Packing'],['ready','Ready for pickup'],['onway','On the way'],['delivered','Delivered']];
+const STI=Object.fromEntries(STEPS.map((s,i)=>[s[0],i]));
+const NONFOOD=/shirt|dress|shoe|cloth|trouser|jean|bag|phone|charger|radio|tv|television|batter|cable|bulb|laptop|earphone|speaker|soap|sandal|kitenge|gomesi|watch|perfume|lotion/i;
+
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const rp=p=>p<5000?Math.round(p/100)*100:Math.round(p/500)*500;
+const km=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dg=r(b.lng-a.lng);const h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))*1.3};
+const feeFor=k=>Math.max(3000,Math.round((2000+k*1200)/500)*500);
+
+const KEY='katale-v1';
+let S;
+function seed(){
+  const r=rng(11),V=[];
+  MK.forEach((m,mi)=>ARCH.forEach(([label,ids],ai)=>{
+    const owner=NAMES[(mi*7+ai*5)%NAMES.length];
+    let items=ids.filter(()=>r()<.8); if(items.length<4)items=ids.slice(0,5);
+    V.push({id:'v'+V.length,n:owner+"'s "+label,owner,mk:m.id,stall:'ABCDEFG'[Math.floor(r()*7)]+(1+Math.floor(r()*40)),
+      phone:'+256 700 555 '+(100+V.length),rating:+(4+r()*.9).toFixed(1),active:true,
+      items:items.map(pid=>({pid,price:rp(prod(pid).price*m.f*(.88+r()*.3)),stock:r()>.08}))});
+  }));
+  const s={v:1,role:'buyer',tab:{buyer:'shop',vendor:'orders',rider:'jobs',admin:'overview'},area:'Kololo',mk:'near',cat:null,q:'',sort:'price',cart:[],
+    me:{name:'',phone:'',addr:'',pay:'MTN Mobile Money'},vid:'v0',rider:RIDERS[0],extra:[],vendors:V,orders:[],seq:1040,
+    apps:[{id:'a1',n:"Nambooze's Greens",owner:'Nambooze',phone:'+256 700 555 190',mk:'nti',stall:'C12',cat:'veg',ts:Date.now()-36e5*5}]};
+  S=s;
+  const mk=(mkId,lines,buyer,area,status,mine,mins,rider)=>{
+    const vs=V.filter(v=>v.mk===mkId),items=lines.map(([vi,pid,qty])=>{const v=vs[vi],it=v.items.find(i=>i.pid===pid)||v.items[0];return{vid:v.id,pid:it.pid,qty,price:it.price}});
+    const k=km(MKM[mkId],AR[area]),o={id:'KT-'+(s.seq++),ts:Date.now()-mins*6e4,mk:mkId,buyer:{name:buyer,phone:'+256 772 555 0'+(10+s.seq%80),area,addr:'Near the main stage',pay:'MTN Mobile Money'},
+      items,fee:feeFor(k),km:+k.toFixed(1),status,packed:{},rider:rider||null,mine};
+    if(STI[status]>=2)items.forEach(i=>o.packed[i.vid]=true);
+    s.orders.push(o);
+  };
+  mk('nks',[[0,'tom',2],[0,'suk',3],[1,'avo',4]],'Brenda A.','Kololo','placed',false,12);
+  mk('nks',[[0,'oni',1],[2,'mat',1]],'Daniel K.','Bukoto','packing',false,25);
+  mk('owi',[[3,'pos',5],[3,'bea',2]],'Ruth M.','Mengo','ready',false,40);
+  mk('nkw',[[1,'pin',2],[4,'egs',1]],'You','Kololo','onway',true,55,RIDERS[0]);
+  mk('bug',[[0,'tom',1],[5,'gin',1]],'Joseph W.','Muyenga','delivered',false,300,RIDERS[0]);
+  mk('kal',[[2,'mat',1],[2,'ipo',3]],'Faith N.','Kawempe','delivered',false,420,RIDERS[1]);
+  return s;
+}
+function prod(id){return P.find(p=>p.id===id)||(S&&S.extra.find(p=>p.id===id))||{id,n:'Item',cat:'veg',unit:'kg',price:0,c:'#888'}}
+function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}if(!S||S.v!==1)S=seed()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const vend=id=>S.vendors.find(v=>v.id===id);
+const here=()=>AR[S.area]||AR['Kampala Central'];
+const mkKm=id=>km(MKM[id],here());
+const nearMk=()=>[...MK].sort((a,b)=>mkKm(a.id)-mkKm(b.id));
+const scopeMk=()=>S.mk==='near'?nearMk().slice(0,3).map(m=>m.id):S.mk==='all'?MK.map(m=>m.id):[S.mk];
+const ago=ts=>{const m=Math.round((Date.now()-ts)/6e4);return m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
+
+// ---------- icons
+const SH={
+veg:'<path d="M20 36C9 30 6 18 12 6c4 8 12 10 14 20 1 5-2 9-6 10z" fill="C"/><path d="M20 36c0-10-3-18-8-30" stroke="rgba(0,0,0,.25)" stroke-width="1.5" fill="none"/><path d="M24 34c6-6 10-14 8-24-6 4-10 10-10 18" fill="C" opacity=".75"/>',
+fruit:'<circle cx="20" cy="23" r="13" fill="C"/><path d="M20 10c0-4 2-6 5-7" stroke="#5a3a1a" stroke-width="2" fill="none"/><path d="M21 9c4-4 9-3 11 0-4 3-8 3-11 0z" fill="#3c8d3f"/><circle cx="15" cy="18" r="3.5" fill="#fff" opacity=".35"/>',
+staple:'<path d="M6 10c4 18 16 26 30 22-12-2-20-10-24-22z" fill="C"/><path d="M10 8c6 16 16 22 26 20-10-4-16-10-20-20z" fill="C" opacity=".75"/><path d="M5 9l7-2" stroke="#5a3a1a" stroke-width="3"/>',
+grain:'<path d="M10 14c0-4 4-6 10-6s10 2 10 6l3 18c0 3-4 5-13 5S7 35 7 32z" fill="C"/><path d="M12 12c4 2 12 2 16 0" stroke="rgba(0,0,0,.3)" stroke-width="2" fill="none"/><path d="M14 22h12M15 27h10" stroke="rgba(0,0,0,.2)" stroke-width="2"/>',
+legume:'<ellipse cx="13" cy="15" rx="7" ry="5" transform="rotate(-25 13 15)" fill="C"/><ellipse cx="26" cy="18" rx="7" ry="5" transform="rotate(20 26 18)" fill="C"/><ellipse cx="18" cy="28" rx="7" ry="5" transform="rotate(-5 18 28)" fill="C"/><circle cx="12" cy="13" r="1.6" fill="#fff" opacity=".5"/><circle cx="25" cy="16" r="1.6" fill="#fff" opacity=".5"/>',
+protein:'<path d="M4 20c6-9 18-11 26-2l6-6v16l-6-6c-8 9-20 7-26-2z" fill="C"/><circle cx="11" cy="18" r="1.8" fill="#18231c"/><path d="M18 14c2 4 2 8 0 12" stroke="rgba(0,0,0,.25)" stroke-width="1.5" fill="none"/>',
+spice:'<path d="M12 8c-2 8 0 22 14 28 4 1 6-2 4-4C20 26 18 18 18 9z" fill="C"/><path d="M12 8c1-3 5-3 6 1" fill="#3c8d3f"/><path d="M15 5c0-2 2-3 3-2" stroke="#3c8d3f" stroke-width="2" fill="none"/>'};
+const icon=p=>`<svg viewBox="0 0 40 40" aria-hidden="true">${SH[p.cat].replaceAll('"C"','"'+p.c+'"')}</svg>`;
+const tint=c=>`style="background:color-mix(in srgb,${c} 22%,var(--card))"`;
+
+// ---------- rendering
+const TABS={buyer:[['shop','Shop'],['markets','Markets'],['cart','Cart'],['orders','My orders']],
+vendor:[['orders','Incoming orders'],['stall','My stall'],['add','Add product'],['join','Register a stall']],
+rider:[['jobs','Available jobs'],['mine','My deliveries'],['earn','Earnings']],
+admin:[['overview','Overview'],['vendors','Vendors'],['all','All orders']]};
+function renderTabs(){
+  document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===S.role));
+  const cn=S.cart.reduce((a,c)=>a+c.qty,0);
+  $('#tabs').innerHTML=TABS[S.role].map(([id,n])=>`<button data-tab="${id}" aria-pressed="${S.tab[S.role]===id}">${n}${id==='cart'&&cn?`<span class="badge">${cn}</span>`:''}</button>`).join('');
+}
+function render(){renderTabs();$('#main').innerHTML=V[S.role][S.tab[S.role]]();save()}
+
+const offers=(pid,mks)=>S.vendors.filter(v=>v.active&&mks.includes(v.mk)).flatMap(v=>v.items.filter(i=>i.stock&&(!pid||i.pid===pid)).map(i=>({v,i,p:prod(i.pid),k:mkKm(v.mk)})));
+const stallSVG=`<svg viewBox="0 0 520 260" role="img" aria-label="A market stall with piles of tomatoes, bananas, cabbages and onions">
+<path d="M20 70 50 10h420l30 60z" fill="#f6c437"/>${[0,1,2,3,4,5,6].map(i=>`<path d="M${50+i*60} 10h30l${i<3?-8:i>3?8:0} 60h-${i<3?22:i>3?38:30}z" fill="#e2412c" transform="translate(${i*0} 0)"/>`).join('')}
+${[0,1,2,3,4,5,6,7,8].map(i=>`<path d="M${20+i*53.3} 70a26.6 18 0 0 0 53.3 0z" fill="${i%2?'#e2412c':'#f6c437'}"/>`).join('')}
+<rect x="44" y="88" width="10" height="160" fill="#0b2e1f"/><rect x="466" y="88" width="10" height="160" fill="#0b2e1f"/>
+<rect x="30" y="170" width="460" height="22" rx="4" fill="#8a5a33"/><rect x="40" y="192" width="440" height="56" fill="#6e4426"/><path d="M40 205h440M40 222h440M40 238h440" stroke="#5a361d" stroke-width="2"/>
+${[[90,160],[112,160],[134,160],[101,143],[123,143],[112,127]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="13" fill="#e2412c"/><circle cx="${x-4}" cy="${y-4}" r="3.5" fill="#fff" opacity=".4"/>`).join('')}
+<g fill="#f6c437" stroke="#c9961a" stroke-width="2">${[0,1,2,3].map(i=>`<path d="M${185+i*14} 168c-8-30 4-50 18-60 -6 18-6 40 2 60z"/>`).join('')}</g><path d="M200 110l20-12" stroke="#5a3a1a" stroke-width="6"/>
+${[[300,152,22],[340,156,18],[320,128,18]].map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#8cc46b"/><path d="M${x-r+4} ${y}q${r-4} -${r} ${2*r-8} 0" stroke="#5e9a40" stroke-width="3" fill="none"/>`).join('')}
+${[[400,160],[424,160],[448,160],[412,140],[436,140]].map(([x,y])=>`<path d="M${x} ${y-16}q-14 10 0 22q14-12 0-22z" fill="#9b2f5a"/>`).join('')}
+<path d="M0 256h520" stroke="#0b2e1f" stroke-width="8"/></svg>`;
+
+const V={buyer:{},vendor:{},rider:{},admin:{}};
+
+V.buyer.shop=()=>{
+  const mks=scopeMk(),all=offers(null,mks),byP={};
+  all.forEach(o=>{(byP[o.i.pid]??=[]).push(o)});
+  const q=S.q.trim().toLowerCase();
+  const list=Object.entries(byP).map(([pid,os])=>({p:prod(pid),os,min:Math.min(...os.map(o=>o.i.price))}))
+    .filter(x=>(!S.cat||x.p.cat===S.cat)&&(!q||x.p.n.toLowerCase().includes(q))).sort((a,b)=>CATS.findIndex(c=>c[0]===a.p.cat)-CATS.findIndex(c=>c[0]===b.p.cat)||a.p.n.localeCompare(b.p.n));
+  const scopeName=S.mk==='near'?'the 3 markets nearest '+S.area:S.mk==='all'?'all Kampala markets':MKM[S.mk].n;
+  return `<section class="hero"><div class="wrap"><div style="padding-bottom:28px">
+  <h1>Food from Kampala's markets, delivered</h1>
+  <p>Pick a market near you or any market you like, compare vendors selling the same item, and a boda rider brings it to your door.</p>
+  <label for="area">Deliver to</label><select id="area" data-ch="area">${AREAS.map(a=>`<option ${a[0]===S.area?'selected':''}>${a[0]}</option>`).join('')}</select>
+  </div>${stallSVG}</div></section>
+  <div class="wrap"><h2>Markets near ${esc(S.area)}</h2>
+  <div class="chips"><button class="chip" data-mk="near" aria-pressed="${S.mk==='near'}">Nearest 3</button><button class="chip" data-mk="all" aria-pressed="${S.mk==='all'}">All markets</button></div>
+  <div class="mkrow">${nearMk().map(m=>{const k=mkKm(m.id);return `<button class="mk" data-mk="${m.id}" aria-pressed="${S.mk===m.id}"><span class="km">${k.toFixed(1)} km</span><b>${esc(m.n)}</b><span class="small mute">${S.vendors.filter(v=>v.mk===m.id&&v.active).length} vendors · ${m.hrs}</span><span class="small">Delivery ${ugx(feeFor(k))}</span></button>`}).join('')}</div>
+  <h2>Shopping from ${esc(scopeName)}</h2>
+  <input id="q" type="search" placeholder="Search tomatoes, matooke, posho…" value="${esc(S.q)}" data-in="q" aria-label="Search food items">
+  <div class="chips"><button class="chip" data-cat="" aria-pressed="${!S.cat}">Everything</button>${CATS.map(([id,n])=>`<button class="chip" data-cat="${id}" aria-pressed="${S.cat===id}">${n}</button>`).join('')}</div>
+  <div class="grid">${list.map(({p,os,min})=>`<button class="pc" data-prod="${p.id}"><span class="ic" ${tint(p.c)}>${icon(p)}</span><b>${esc(p.n)}</b><span class="price">${ugx(min)} <small>/ ${esc(p.unit)}</small></span><span class="small mute">${os.length} vendor${os.length>1?'s':''} · compare</span></button>`).join('')||'<p class="empty">Nothing matches. Try another category or market.</p>'}</div>
+  <p class="small mute">Prices, vendors and distances are sample data for this prototype.</p></div>`;
+};
+
+function cmpSheet(pid){
+  const p=prod(pid),mks=S.cmpAll?MK.map(m=>m.id):scopeMk();
+  const os=offers(pid,mks).sort((a,b)=>S.sort==='price'?a.i.price-b.i.price:S.sort==='near'?a.k-b.k:b.v.rating-a.v.rating);
+  const low=Math.min(...os.map(o=>o.i.price));
+  sheet(`<div class="phead"><div class="mini" ${tint(p.c)}>${icon(p)}</div><div class="grow"><h3>${esc(p.n)}</h3><span class="small mute">${CATN[p.cat]} · per ${esc(p.unit)} · ${os.length} vendors</span></div><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="chips"><button class="chip" data-sort="price" data-p="${pid}" aria-pressed="${S.sort==='price'}">Cheapest</button><button class="chip" data-sort="near" data-p="${pid}" aria-pressed="${S.sort==='near'}">Nearest</button><button class="chip" data-sort="rate" data-p="${pid}" aria-pressed="${S.sort==='rate'}">Best rated</button>
+  <button class="chip" data-cmpall data-p="${pid}" aria-pressed="${!!S.cmpAll}">Include all markets</button></div>
+  <div class="list">${os.map(o=>`<div class="li"><div class="grow"><b>${esc(o.v.n)}</b> <span class="small mute">· ${o.v.rating} rating</span><br><span class="small mute">${esc(MKM[o.v.mk].n)}, stall ${esc(o.v.stall)} · ${o.k.toFixed(1)} km</span>${o.i.price===low?'<br><span class="lowest">Lowest price</span>':''}</div>
+  <span class="price">${ugx(o.i.price)}</span><button class="btn sm" data-add="${o.v.id}" data-p="${pid}">Add</button></div>`).join('')||'<p class="empty">No vendor has this in stock here right now.</p>'}</div>`);
+}
+function stallSheet(vid){
+  const v=vend(vid);
+  sheet(`<div class="phead"><div class="grow"><h3>${esc(v.n)}</h3><span class="small mute">${esc(MKM[v.mk].n)} · stall ${esc(v.stall)} · ${v.rating} rating · ${esc(v.phone)}</span></div><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="list">${v.items.map(i=>{const p=prod(i.pid);return `<div class="li"><div class="mini" ${tint(p.c)}>${icon(p)}</div><div class="grow"><b>${esc(p.n)}</b><br><span class="small mute">per ${esc(p.unit)}</span></div><span class="price">${ugx(i.price)}</span>${i.stock?`<button class="btn sm" data-add="${v.id}" data-p="${i.pid}">Add</button>`:'<span class="tag">Sold out</span>'}</div>`}).join('')}</div>`);
+}
+
+V.buyer.markets=()=>`<div class="wrap"><h2>All markets, nearest to ${esc(S.area)} first</h2><div class="cols">${nearMk().map(m=>{const k=mkKm(m.id);return `<section><h3>${esc(m.n)}</h3><p class="small mute" style="margin:4px 0 10px">${k.toFixed(1)} km · ${m.hrs} · delivery ${ugx(feeFor(k))}</p>
+<div class="list">${S.vendors.filter(v=>v.mk===m.id&&v.active).map(v=>`<button class="li" style="text-align:left" data-stall="${v.id}"><div class="grow"><b>${esc(v.n)}</b><br><span class="small mute">Stall ${esc(v.stall)} · ${v.items.filter(i=>i.stock).length} items · ${v.rating} rating</span></div><span class="small">${v.items.slice(0,4).map(i=>esc(prod(i.pid).n.split(' (')[0])).join(', ')}</span></button>`).join('')}</div></section>`}).join('')}</div></div>`;
+
+const cartGroups=()=>{const g={};S.cart.forEach((c,ix)=>{const v=vend(c.vid),it=v&&v.items.find(i=>i.pid===c.pid);if(!it)return;(g[v.mk]??=[]).push({...c,ix,v,it,p:prod(c.pid)})});return g};
+V.buyer.cart=()=>{
+  const g=cartGroups(),ks=Object.keys(g);
+  if(!ks.length)return `<div class="wrap empty"><h2>Your basket is empty</h2><p>Browse the markets and add fresh food.</p><button class="btn" data-tab="shop">Start shopping</button></div>`;
+  let total=0;
+  const html=ks.map(mk=>{const k=mkKm(mk),fee=feeFor(k),sub=g[mk].reduce((a,x)=>a+x.it.price*x.qty,0);total+=sub+fee;
+    return `<section><h2>${esc(MKM[mk].n)} <span class="small mute">· ${k.toFixed(1)} km</span></h2><div class="list">${g[mk].map(x=>`<div class="li"><div class="mini" ${tint(x.p.c)}>${icon(x.p)}</div><div class="grow"><b>${esc(x.p.n)}</b><br><span class="small mute">${esc(x.v.n)} · ${ugx(x.it.price)} / ${esc(x.p.unit)}</span></div>
+    <div class="qty"><button data-q="${x.ix}" data-d="-1" aria-label="Less">−</button><b>${x.qty}</b><button data-q="${x.ix}" data-d="1" aria-label="More">+</button></div><span class="price">${ugx(x.it.price*x.qty)}</span></div>`).join('')}
+    <div class="li"><div class="grow">Items ${ugx(sub)} · boda delivery ${ugx(fee)}</div><b>${ugx(sub+fee)}</b></div></div></section>`}).join('');
+  return `<div class="wrap"><div class="cols"><div>${html}${ks.length>1?'<p class="note">Your basket has food from '+ks.length+' markets, so it will come as '+ks.length+' separate deliveries.</p>':''}</div>
+  <div><h2>Checkout</h2><form class="f" id="checkout">
+  <label>Your name<input id="c-name" required value="${esc(S.me.name)}" autocomplete="name"></label>
+  <label>Phone number<input id="c-phone" required type="tel" value="${esc(S.me.phone)}" placeholder="07XX XXX XXX" autocomplete="tel"></label>
+  <label>Delivery area<select id="c-area">${AREAS.map(a=>`<option ${a[0]===S.area?'selected':''}>${a[0]}</option>`).join('')}</select></label>
+  <label>Street, building or landmark<input id="c-addr" required value="${esc(S.me.addr)}" placeholder="e.g. Opposite the church, blue gate"></label>
+  <label>Payment<select id="c-pay">${['MTN Mobile Money','Airtel Money','Cash on delivery'].map(x=>`<option ${x===S.me.pay?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label>Notes for the vendor (optional)<textarea id="c-note" rows="2" placeholder="e.g. ripe avocados for today"></textarea></label>
+  <div class="inline" style="justify-content:space-between"><b style="font-size:22px">${ugx(total)}</b><button class="btn r" type="submit">Place order</button></div>
+  <p class="small mute" style="margin:0">Payment is simulated in this prototype; no money moves.</p></form></div></div></div>`;
+};
+
+const orderCard=(o,extra='')=>{const i=STI[o.status]??-1,sub=o.items.reduce((a,x)=>a+x.price*x.qty,0);
+  return `<div class="li" style="display:block"><div class="inline" style="justify-content:space-between"><b>${esc(o.id)} · ${esc(MKM[o.mk].n)}</b><span class="small mute">${ago(o.ts)}</span></div>
+  ${o.status==='cancelled'?'<p><span class="tag r">Cancelled</span></p>':`<div class="steps">${STEPS.map((s,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div><span class="small"><b>${STEPS[i][1]}</b>${o.rider&&i>=2?' · rider '+esc(o.rider):''}</span>`}
+  <p class="small" style="margin:6px 0">${o.items.map(x=>`${x.qty} × ${esc(prod(x.pid).n)}`).join(', ')}</p>
+  <div class="inline" style="justify-content:space-between"><span class="small mute">Items ${ugx(sub)} + delivery ${ugx(o.fee)} · ${esc(o.buyer.pay)}</span>${extra}</div></div>`};
+V.buyer.orders=()=>{const os=S.orders.filter(o=>o.mine).sort((a,b)=>b.ts-a.ts);
+  return `<div class="wrap"><h2>My orders</h2><div class="list">${os.map(o=>orderCard(o,o.status==='placed'?`<button class="btn o sm" data-cancel="${o.id}">Cancel</button>`:'')).join('')||'<p class="empty">No orders yet.</p>'}</div>
+  <p class="small mute">Switch to the Vendor and Rider sides above to move an order along.</p></div>`};
+
+// ---------- vendor
+const vPick=()=>`<div class="inline" style="margin-top:16px"><label for="vsel" class="small mute">Signed in as</label><select id="vsel" data-ch="vid" style="max-width:420px">${MK.map(m=>`<optgroup label="${esc(m.n)}">${S.vendors.filter(v=>v.mk===m.id).map(v=>`<option value="${v.id}" ${v.id===S.vid?'selected':''}>${esc(v.n)}${v.active?'':' (suspended)'}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
+V.vendor.orders=()=>{const v=vend(S.vid),os=S.orders.filter(o=>o.items.some(x=>x.vid===v.id)&&!['delivered','cancelled'].includes(o.status)).sort((a,b)=>a.ts-b.ts);
+  const done=S.orders.filter(o=>o.status==='delivered'),rev=done.flatMap(o=>o.items.filter(x=>x.vid===v.id)).reduce((a,x)=>a+x.price*x.qty,0);
+  return `<div class="wrap">${vPick()}<div class="stats"><div class="stat"><span class="mute small">Orders to pack</span><b>${os.filter(o=>!o.packed[v.id]).length}</b></div><div class="stat"><span class="mute small">Sales delivered</span><b>${ugx(rev)}</b></div><div class="stat"><span class="mute small">Items in stock</span><b>${v.items.filter(i=>i.stock).length} / ${v.items.length}</b></div></div>
+  <h2>Incoming orders</h2><div class="list">${os.map(o=>{const mine=o.items.filter(x=>x.vid===v.id);return `<div class="li" style="display:block"><div class="inline" style="justify-content:space-between"><b>${esc(o.id)} for ${esc(o.buyer.name)}</b><span class="small mute">${ago(o.ts)} · ${STEPS[STI[o.status]][1]}</span></div>
+  <ul style="margin:8px 0;padding-left:20px">${mine.map(x=>`<li>${x.qty} × ${esc(prod(x.pid).n)} (${esc(prod(x.pid).unit)}) · ${ugx(x.price*x.qty)}</li>`).join('')}</ul>
+  ${o.packed[v.id]?'<span class="tag g">Packed, waiting for rider</span>':`<button class="btn y sm" data-pack="${o.id}">Mark packed</button>`}</div>`}).join('')||'<p class="empty">No open orders. New orders appear here.</p>'}</div></div>`};
+V.vendor.stall=()=>{const v=vend(S.vid);
+  return `<div class="wrap">${vPick()}<h2>${esc(v.n)} · ${esc(MKM[v.mk].n)}, stall ${esc(v.stall)}</h2>
+  <div class="scroll"><table class="stack"><thead><tr><th>Product</th><th>Unit</th><th>Price (UGX)</th><th>In stock</th><th></th></tr></thead><tbody>
+  ${v.items.map((i,ix)=>{const p=prod(i.pid);return `<tr><td><b>${esc(p.n)}</b></td><td>${esc(p.unit)}</td><td><input class="pi" type="number" min="100" step="100" value="${i.price}" data-price="${ix}" aria-label="Price for ${esc(p.n)}"></td><td><button class="toggle" data-stock="${ix}" aria-pressed="${i.stock}" aria-label="In stock"></button></td><td><button class="btn o sm" data-rm="${ix}">Remove</button></td></tr>`}).join('')}
+  </tbody></table></div><p class="small mute">Price changes save when you leave the box.</p></div>`};
+V.vendor.add=()=>{const v=vend(S.vid),have=new Set(v.items.map(i=>i.pid)),cat=S.addCat||'veg';
+  return `<div class="wrap">${vPick()}<h2>Add a food item to your stall</h2>
+  <form class="f" id="addp"><p class="note" style="margin:0">Katale is for food only: vegetables, fruits, staples, grains, beans, fish, meat, eggs and spices. Clothes, electronics and household goods are not allowed.</p>
+  <label>Category<select id="a-cat" data-ch="addCat">${CATS.map(([id,n])=>`<option value="${id}" ${id===cat?'selected':''}>${n}</option>`).join('')}</select></label>
+  <label>Item<select id="a-pid">${[...P,...S.extra].filter(p=>p.cat===cat&&!have.has(p.id)).map(p=>`<option value="${p.id}">${esc(p.n)} (per ${esc(p.unit)})</option>`).join('')}<option value="_new">Other food item…</option></select></label>
+  <label>If other: item name<input id="a-name" placeholder="e.g. Pumpkin"></label>
+  <label>If other: sold per<input id="a-unit" placeholder="e.g. kg, bundle, each"></label>
+  <label>Your price (UGX)<input id="a-price" type="number" min="100" step="100" required></label>
+  <button class="btn" type="submit">Add to my stall</button></form></div>`};
+V.vendor.join=()=>`<div class="wrap"><h2>Register a new market stall</h2><p class="mute">New vendors are checked by the Katale team before they can sell. Approve this request from the Admin side.</p>
+  <form class="f" id="joinf"><label>Stall name<input id="j-n" required placeholder="e.g. Nambooze's Greens"></label><label>Owner's name<input id="j-o" required></label>
+  <label>Phone<input id="j-ph" type="tel" required></label><label>Market<select id="j-mk">${MK.map(m=>`<option value="${m.id}">${esc(m.n)}</option>`).join('')}</select></label>
+  <label>Stall number<input id="j-st" required placeholder="e.g. C12"></label><label>Main food category<select id="j-cat">${CATS.map(([id,n])=>`<option value="${id}">${n}</option>`).join('')}</select></label>
+  <button class="btn" type="submit">Send for approval</button></form></div>`;
+
+// ---------- rider
+const rPick=()=>`<div class="inline" style="margin-top:16px"><label for="rsel" class="small mute">Rider</label><select id="rsel" data-ch="rider" style="max-width:260px">${RIDERS.map(r=>`<option ${r===S.rider?'selected':''}>${r}</option>`).join('')}</select></div>`;
+const jobCard=(o,btn)=>`<div class="li" style="display:block"><div class="inline" style="justify-content:space-between"><b>${esc(o.id)}</b><span class="price">${ugx(o.fee)}</span></div>
+ <p style="margin:6px 0"><b>Pick up:</b> ${esc(MKM[o.mk].n)} · ${[...new Set(o.items.map(x=>vend(x.vid).n+' ('+vend(x.vid).stall+')'))].map(esc).join(', ')}<br><b>Drop off:</b> ${esc(o.buyer.area)}, ${esc(o.buyer.addr)} · ${o.km} km<br><span class="small mute">${esc(o.buyer.name)} · ${esc(o.buyer.phone)} · ${esc(o.buyer.pay)}</span></p>${btn}</div>`;
+V.rider.jobs=()=>{const os=S.orders.filter(o=>o.status==='ready'&&!o.rider);
+  return `<div class="wrap">${rPick()}<h2>Ready for pickup</h2><div class="list">${os.map(o=>jobCard(o,`<button class="btn y" data-take="${o.id}">Take this delivery</button>`)).join('')||'<p class="empty">No packed orders waiting. Vendors mark orders packed on the Vendor side.</p>'}</div></div>`};
+V.rider.mine=()=>{const os=S.orders.filter(o=>o.rider===S.rider&&['ready','onway'].includes(o.status));
+  return `<div class="wrap">${rPick()}<h2>My active deliveries</h2><div class="list">${os.map(o=>jobCard(o,o.status==='ready'?`<button class="btn" data-pick="${o.id}">Picked up from market</button>`:`<button class="btn r" data-deliver="${o.id}">Delivered and paid</button>`)).join('')||'<p class="empty">No active deliveries.</p>'}</div></div>`};
+V.rider.earn=()=>{const os=S.orders.filter(o=>o.rider===S.rider&&o.status==='delivered');const t=os.reduce((a,o)=>a+o.fee,0);
+  return `<div class="wrap">${rPick()}<div class="stats"><div class="stat"><span class="small mute">Earned</span><b>${ugx(t)}</b></div><div class="stat"><span class="small mute">Deliveries</span><b>${os.length}</b></div><div class="stat"><span class="small mute">Average per trip</span><b>${ugx(os.length?t/os.length:0)}</b></div></div>
+  <h2>Completed</h2><div class="list">${os.map(o=>`<div class="li"><div class="grow"><b>${esc(o.id)}</b> · ${esc(MKM[o.mk].n)} to ${esc(o.buyer.area)}<br><span class="small mute">${ago(o.ts)} · ${o.km} km</span></div><b>${ugx(o.fee)}</b></div>`).join('')||'<p class="empty">Nothing delivered yet.</p>'}</div></div>`};
+
+// ---------- admin
+V.admin.overview=()=>{const os=S.orders.filter(o=>o.status!=='cancelled'),val=os.reduce((a,o)=>a+o.items.reduce((b,x)=>b+x.price*x.qty,0),0);
+  const per=MK.map(m=>({m,v:os.filter(o=>o.mk===m.id).reduce((a,o)=>a+o.items.reduce((b,x)=>b+x.price*x.qty,0),0)})).sort((a,b)=>b.v-a.v),mx=Math.max(1,...per.map(x=>x.v));
+  return `<div class="wrap"><div class="stats"><div class="stat"><span class="small mute">Orders</span><b>${os.length}</b></div><div class="stat"><span class="small mute">Food sold</span><b>${ugx(val)}</b></div>
+  <div class="stat"><span class="small mute">Active vendors</span><b>${S.vendors.filter(v=>v.active).length}</b></div><div class="stat"><span class="small mute">Waiting for approval</span><b style="color:var(--redT)">${S.apps.length}</b></div></div>
+  <div class="cols"><section><h2>Sales by market</h2>${per.map(x=>`<div class="bar"><span class="small">${esc(x.m.n)}</span><span><i style="width:${x.v/mx*100}%"></i></span><span class="small">${ugx(x.v)}</span></div>`).join('')}</section>
+  <section><h2>New stall requests</h2><div class="list">${S.apps.map(a=>`<div class="li"><div class="grow"><b>${esc(a.n)}</b><br><span class="small mute">${esc(a.owner)} · ${esc(MKM[a.mk].n)} stall ${esc(a.stall)} · ${CATN[a.cat]} · ${esc(a.phone)}</span></div><button class="btn sm" data-approve="${a.id}">Approve</button><button class="btn o sm" data-reject="${a.id}">Reject</button></div>`).join('')||'<p class="empty">No requests waiting.</p>'}</div></section></div></div>`};
+V.admin.vendors=()=>`<div class="wrap"><h2>Vendors</h2><div class="scroll"><table class="stack"><thead><tr><th>Stall</th><th>Market</th><th>Items</th><th>Rating</th><th>Active</th></tr></thead><tbody>
+ ${S.vendors.map(v=>`<tr><td><b>${esc(v.n)}</b> <span class="small mute">${esc(v.stall)}</span></td><td>${esc(MKM[v.mk].n)}</td><td>${v.items.length}</td><td>${v.rating}</td><td><button class="toggle" data-act="${v.id}" aria-pressed="${v.active}" aria-label="Active"></button></td></tr>`).join('')}</tbody></table></div></div>`;
+V.admin.all=()=>`<div class="wrap"><h2>All orders</h2><div class="scroll"><table class="stack"><thead><tr><th>Order</th><th>Buyer</th><th>Market</th><th>Value</th><th>Status</th><th>Rider</th></tr></thead><tbody>
+ ${[...S.orders].sort((a,b)=>b.ts-a.ts).map(o=>`<tr><td><b>${esc(o.id)}</b><br><span class="small mute">${ago(o.ts)}</span></td><td>${esc(o.buyer.name)}, ${esc(o.buyer.area)}</td><td>${esc(MKM[o.mk].n)}</td><td>${ugx(o.items.reduce((a,x)=>a+x.price*x.qty,0)+o.fee)}</td>
+ <td><span class="tag ${o.status==='delivered'?'g':o.status==='cancelled'?'r':'y'}">${o.status==='cancelled'?'Cancelled':STEPS[STI[o.status]][1]}</span></td><td>${esc(o.rider||'')}</td></tr>`).join('')}</tbody></table></div></div>`;
+
+// ---------- ui helpers
+function sheet(h){$('#sheetBody').innerHTML=h;$('#sheet').hidden=false;$('#sheetBody .x')?.focus()}
+function closeSheet(){$('#sheet').hidden=true;S.cmpAll=false;S.openP=null}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2200)}
+
+// ---------- events
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(e.target.id==='sheet'){closeSheet();return}
+  if(!b)return;const d=b.dataset;
+  if(d.role){S.role=d.role;location.hash=d.role;render();scrollTo(0,0)}
+  else if(d.tab){S.tab[S.role]=d.tab;render();scrollTo(0,0)}
+  else if(d.mk){S.mk=d.mk;render()}
+  else if('cat' in d){S.cat=d.cat||null;render()}
+  else if(d.prod){S.openP=d.prod;cmpSheet(d.prod)}
+  else if(d.sort){S.sort=d.sort;cmpSheet(d.p)}
+  else if('cmpall' in d){S.cmpAll=!S.cmpAll;cmpSheet(d.p)}
+  else if(d.stall)stallSheet(d.stall);
+  else if('close' in d)closeSheet();
+  else if(d.add){const c=S.cart.find(c=>c.vid===d.add&&c.pid===d.p);c?c.qty++:S.cart.push({vid:d.add,pid:d.p,qty:1});renderTabs();save();toast(prod(d.p).n+' added from '+vend(d.add).n)}
+  else if(d.q){const c=S.cart[+d.q];c.qty+= +d.d;if(c.qty<1)S.cart.splice(+d.q,1);render()}
+  else if(d.cancel){S.orders.find(o=>o.id===d.cancel).status='cancelled';render();toast('Order cancelled')}
+  else if(d.pack){const o=S.orders.find(o=>o.id===d.pack);o.packed[S.vid]=true;const vids=[...new Set(o.items.map(x=>x.vid))];o.status=vids.every(v=>o.packed[v])?'ready':'packing';render();toast(o.status==='ready'?'All packed: riders can now see '+o.id:'Packed. Waiting for other vendors in this order')}
+  else if(d.stock){const i=vend(S.vid).items[+d.stock];i.stock=!i.stock;render()}
+  else if(d.rm){const v=vend(S.vid),p=prod(v.items[+d.rm].pid);v.items.splice(+d.rm,1);render();toast(p.n+' removed')}
+  else if(d.take){const o=S.orders.find(o=>o.id===d.take);o.rider=S.rider;render();toast(o.id+' is yours. Head to '+MKM[o.mk].n)}
+  else if(d.pick){S.orders.find(o=>o.id===d.pick).status='onway';render()}
+  else if(d.deliver){S.orders.find(o=>o.id===d.deliver).status='delivered';render();toast('Delivered. Fee added to your earnings')}
+  else if(d.act){const v=vend(d.act);v.active=!v.active;render()}
+  else if(d.approve){const a=S.apps.find(x=>x.id===d.approve),seedP=P.filter(p=>p.cat===a.cat).slice(0,4);
+    S.vendors.push({id:'v'+Date.now(),n:a.n,owner:a.owner,mk:a.mk,stall:a.stall,phone:a.phone,rating:4.5,active:true,items:seedP.map(p=>({pid:p.id,price:p.price,stock:true}))});
+    S.apps=S.apps.filter(x=>x!==a);render();toast(a.n+' approved and live')}
+  else if(d.reject){S.apps=S.apps.filter(x=>x.id!==d.reject);render()}
+});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
+  if(d.ch){S[d.ch]=t.value;render()}
+  else if(d.price){const i=vend(S.vid).items[+d.price],n=+t.value;if(n>=100){i.price=Math.round(n);save();toast('Price updated')}else t.value=i.price}
+});
+document.addEventListener('input',e=>{if(e.target.dataset.in==='q'){S.q=e.target.value;const pos=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(pos,pos)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,val=id=>$('#'+id).value.trim();
+  if(f.id==='checkout'){
+    S.me={name:val('c-name'),phone:val('c-phone'),addr:val('c-addr'),pay:val('c-pay')};const area=val('c-area'),g=cartGroups(),ids=[];
+    Object.entries(g).forEach(([mk,xs])=>{const k=km(MKM[mk],AR[area]);const o={id:'KT-'+(S.seq++),ts:Date.now(),mk,buyer:{...S.me,area,note:val('c-note')},items:xs.map(x=>({vid:x.vid,pid:x.pid,qty:x.qty,price:x.it.price})),fee:feeFor(k),km:+k.toFixed(1),status:'placed',packed:{},rider:null,mine:true};S.orders.push(o);ids.push(o.id)});
+    S.cart=[];S.tab.buyer='orders';render();scrollTo(0,0);toast('Order '+ids.join(', ')+' sent to the vendors');
+  }else if(f.id==='addp'){
+    const v=vend(S.vid);let pid=val('a-pid');const price=+val('a-price'),cat=val('a-cat');
+    if(pid==='_new'){const n=val('a-name'),u=val('a-unit')||'kg';if(!n){toast('Type the item name');return}
+      if(NONFOOD.test(n)){toast('Only food items can be sold on Katale');return}
+      pid='x'+Date.now();S.extra.push({id:pid,n,cat,unit:u,price,c:'#6d9b2e'})}
+    v.items.push({pid,price:Math.round(price),stock:true});S.tab.vendor='stall';render();toast(prod(pid).n+' added to your stall');
+  }else if(f.id==='joinf'){
+    if(NONFOOD.test(val('j-n'))){toast('Katale is for food stalls only');return}
+    S.apps.push({id:'a'+Date.now(),n:val('j-n'),owner:val('j-o'),phone:val('j-ph'),mk:val('j-mk'),stall:val('j-st'),cat:val('j-cat'),ts:Date.now()});
+    f.reset();toast('Sent. The admin team will review your stall');
+  }
+});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS[h]&&h!==S.role){S.role=h;render()}});
+
+load();
+const h=location.hash.slice(1);if(TABS[h])S.role=h;
+S.cmpAll=false;
+render();
+}
+</script>
+</body>
+</html>
