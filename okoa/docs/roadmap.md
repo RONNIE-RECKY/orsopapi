@@ -2,13 +2,13 @@
 
 ## Where we are (foundation — done)
 
-| Area        | Status                                                                                                                                                                                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Driver app  | Phone sign-in, home map, mechanic / tow / fuel requests with estimates, live tracking, call & WhatsApp, rating, history, vehicles, trusted-places directory with directions.                                                                                             |
-| Partner app | Phone sign-in, guided business setup, map pin, services and prices, document upload (camera, gallery, PDF), verification status with reasons, online switch, job offers with countdown, live job screen with navigation and status steps, earnings, background location. |
-| Console     | Staff sign-in, overview, verification queue, document review with send-back reasons, approve / request changes / reject / suspend / reinstate, audit history, providers and requests lists.                                                                              |
-| API         | Auth, partner onboarding, dispatch with batching and radius widening, realtime updates, push, storage, admin endpoints. 24 integration tests + 22 unit tests.                                                                                                            |
-| Engineering | Monorepo, shared domain package, CI (format, typecheck, tests, builds), local Postgres/PostGIS via Docker.                                                                                                                                                               |
+| Area        | Status                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Driver app  | Phone sign-in, home map, mechanic / tow / fuel requests with partner prices shown up front (fixed jobs) or the call-out fee (repairs), live tracking, call & WhatsApp, rating, history, vehicles, trusted-places directory with prices and directions, parts and car-services shop with ordering and order tracking.                                                                     |
+| Partner app | Phone sign-in, guided business setup, map pin, services, price list, document upload (camera, gallery, PDF), verification status with reasons, online switch, job offers with countdown and the price to be paid, live job screen with navigation and status steps, earnings, background location, shop catalogue with photos and stock, order inbox, billing with mobile money payment. |
+| Console     | Staff sign-in, overview, verification queue, document review with send-back reasons, approve / request changes / reject / suspend / reinstate, audit history, providers, requests and shop orders, live map, billing (payments to match, partner balances, adjustments).                                                                                                                 |
+| API         | Auth (JWT with pinned algorithm, issuer and audience), partner onboarding, partner pricing and quotes, dispatch with batching and radius widening, shop and orders, billing ledger with subscriptions, fees and overdue pausing, realtime updates, push, storage, admin endpoints. 38 integration tests + 39 unit tests.                                                                 |
+| Engineering | Monorepo, shared domain package, CI (format, typecheck, tests, builds), local Postgres/PostGIS via Docker.                                                                                                                                                                                                                                                                               |
 
 ## Phase 1 — Pilot readiness (weeks 1–6)
 
@@ -51,9 +51,11 @@ accept time under 2 minutes; no crash-free-session rate below 99.5%.
 Goal: real drivers, real breakdowns, limited marketing.
 
 - [ ] Field onboarding drive to 150 verified partners across all five divisions, including 20+ tow trucks.
-- [ ] In-app payments: MTN MoMo and Airtel Money collections, provider payouts, receipts; service fee switched on.
+- [ ] Partner billing through the MTN MoMo and Airtel Money collection APIs (replacing manual matching), receipts and
+      monthly statements.
 - [ ] In-app chat between driver and provider (calls and WhatsApp already work).
-- [ ] Driver photo of the problem attached to a request; provider can send a quote that the driver accepts.
+- [ ] Driver photo of the problem attached to a request; the mechanic sends the repair quote in the app after
+      diagnosis and the driver accepts it there.
 - [ ] Provider earnings statements and weekly payout history.
 - [ ] Console: request detail page, manual re-dispatch, complaint handling and refunds, partner notes.
 - [ ] Analytics dashboards for the metrics in the strategy document.
@@ -67,8 +69,9 @@ who had a breakdown use Okoa again within 90 days.
 - [ ] Expansion to Entebbe, Mukono, Wakiso, then the Jinja and Masaka highways (night tow coverage).
 - [ ] Fleet accounts: multiple vehicles and drivers, monthly invoices, breakdown reports.
 - [ ] Insurer partnerships: roadside assistance as part of motor cover, with claims hand-off for accidents.
-- [ ] Spare-parts ordering: drivers or mechanics request a part, dealers quote, delivery by boda.
-- [ ] Partner subscriptions (priority dispatch within fair limits, promoted listing, analytics).
+- [ ] Shop: "find me this part" requests that dealers quote on, multi-item baskets, delivery by boda partners.
+- [ ] Partner plans beyond the base subscription (promoted shop listings, analytics), never affecting verification or
+      dispatch order.
 - [ ] Country picker and localisation (Luganda, Swahili) ahead of regional expansion.
 
 ## Team

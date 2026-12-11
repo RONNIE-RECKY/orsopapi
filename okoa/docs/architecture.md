@@ -52,8 +52,8 @@ which documents a tow operator needs updates the API, partner app and console to
   watch plus an OS background task (`expo-task-manager`, Android foreground service with a persistent notification)
   while online or on a job, with a 45-second heartbeat so a parked provider stays eligible for dispatch.
 - **Notifications** via Expo Push. Android uses a dedicated high-importance `jobs` channel so offers ring through.
-- **Uploads.** Documents are picked from the camera, gallery or files, then sent straight to storage with a presigned
-  URL; the API only records the key once the object exists.
+- **Uploads.** Documents and shop photos are picked from the camera, gallery or files, then sent straight to storage
+  with a presigned URL; the API only records the key once the object exists and belongs to the business.
 
 ## API
 
@@ -61,8 +61,10 @@ which documents a tow operator needs updates the API, partner app and console to
   Errors use one JSON shape: `{ error: { code, message, details? } }`.
 - **Validation** with the zod schemas from `packages/shared`.
 - **Drizzle ORM** over node-postgres; SQL migrations in `services/api/drizzle`.
-- **Modules:** `auth`, `me`, `providers` (partner profile, documents, availability, jobs), `requests` (driver side and
-  dispatcher), `places` (nearby directory), `uploads` (local signed storage for development), `admin` (console).
+- **Modules:** `auth`, `me`, `providers` (partner profile, prices, documents, availability, jobs, catalogue, orders,
+  billing), `requests` (driver side, pricing and dispatcher), `places` (nearby directory), `shop` (catalogue search and
+  orders), `billing` (ledger, subscriptions, payments), `uploads` (local signed storage for development), `admin`
+  (console).
 
 ### Authentication
 
@@ -70,36 +72,60 @@ which documents a tow operator needs updates the API, partner app and console to
   can be resent after 30 seconds and at most 5 times an hour per number.
 - JWT access tokens (15 minutes) and opaque refresh tokens (30 days) stored hashed in `sessions`. Refresh tokens rotate
   on every use; presenting an old one revokes the whole session (reuse detection).
+- Access tokens are signed with HS256 and carry an issuer (`JWT_ISSUER`) and audience (`JWT_AUDIENCE`). Verification
+  pins the algorithm and checks both, so a token signed for another service with the same secret, an expired token or
+  a tampered one is refused with 401. Tokens carry the account id, a role and the session id; the session must still
+  be active for a refresh to succeed.
 - Staff sign in to the console with email and password (scrypt). The same session/refresh machinery applies; staff
   tokens carry a role (`reviewer` or `admin`) and cannot call user endpoints, and vice versa.
 
 ### Data model (main tables)
 
-| Table                                                       | Notes                                                                                                                                       |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                                                     | Drivers and partner owners (one account can be both).                                                                                       |
-| `providers`                                                 | Business profile, type, status, `location` and `live_location` (`geography(Point,4326)` with GiST indexes), online flag, rating aggregates. |
-| `provider_documents`                                        | One row per upload; older versions are marked `superseded`, never deleted.                                                                  |
-| `service_requests`                                          | Pickup/drop-off points, vehicle snapshot, estimate, final amount, status timestamps.                                                        |
-| `request_offers`                                            | One per provider per request, with expiry; unique on (request, provider).                                                                   |
-| `request_events`                                            | Status history shown as the timeline in both apps.                                                                                          |
-| `ratings`                                                   | One per completed request.                                                                                                                  |
-| `audit_logs`                                                | Every staff decision and document review, plus provider submissions.                                                                        |
-| `sessions`, `otp_codes`, `push_tokens`, `staff`, `vehicles` | Supporting tables.                                                                                                                          |
+| Table                                                       | Notes                                                                                                                                                                                                                            |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                                                     | Drivers and partner owners (one account can be both).                                                                                                                                                                            |
+| `providers`                                                 | Business profile, type, status, `location` and `live_location` (`geography(Point,4326)` with GiST indexes), online flag, rating aggregates, price list (`rates`), fuel prices, trial end, renewal date, `billing_overdue_since`. |
+| `provider_documents`                                        | One row per upload; older versions are marked `superseded`, never deleted.                                                                                                                                                       |
+| `service_requests`                                          | Pickup/drop-off points, vehicle snapshot, job type, pricing mode (`fixed` or `estimate`), price guide shown to the driver, locked quote, final amount, service fee, status timestamps.                                           |
+| `request_offers`                                            | One per provider per request, with expiry and the quote that provider would be paid; unique on (request, provider).                                                                                                              |
+| `request_events`                                            | Status history shown as the timeline in both apps.                                                                                                                                                                               |
+| `ratings`                                                   | One per completed request.                                                                                                                                                                                                       |
+| `catalog_items`                                             | Parts and services a business sells: kind, category, price, stock (optional), vehicle fit, duration, photo. Archived, never deleted.                                                                                             |
+| `orders`                                                    | Shop orders: line snapshot (name and price at the time), pickup or delivery, totals, status timestamps, service fee.                                                                                                             |
+| `billing_charges`                                           | Append-only ledger of subscriptions, service fees and adjustments (credits are negative). Unique per job, per order and per subscription month, so a fee is never charged twice.                                                 |
+| `billing_payments`                                          | Partner payments: mobile money (pending until matched), or recorded by finance; confirmed or failed with a note.                                                                                                                 |
+| `audit_logs`                                                | Every staff decision and document review, plus provider submissions.                                                                                                                                                             |
+| `sessions`, `otp_codes`, `push_tokens`, `staff`, `vehicles` | Supporting tables.                                                                                                                                                                                                               |
 
 Concurrency rules are enforced by the database, not just the code: partial unique indexes guarantee a driver has at
 most one open request and a provider at most one assigned job, so two providers tapping _Accept_ at the same moment
 cannot both win.
 
+### Pricing
+
+Each partner keeps a price list (`rates`): call-out, jump start, new battery fitted, puncture repair, fit spare wheel,
+tow hook-up and rate per km, fuel delivery fee and shop delivery fee — only the ones that apply to its business type.
+`packages/shared/src/pricing.ts` holds the job catalogue and the quoting rules used by the API and both apps:
+
+- A request has a **job** (`repair`, `jump_start`, `battery_replacement`, `puncture_repair`, `wheel_change`, `tow`,
+  `fuel_delivery`). Every job except `repair` is **fixed**; `repair` is an **estimate** (call-out only).
+- `quoteJob(job, rates, fuelPrices, context)` prices one partner's offer: tow = hook-up + per-km × road distance to the
+  drop-off (rounded up to UGX 500); fuel = litres × the station's pump price + delivery fee, with the fuel marked as goods.
+- `POST /v1/requests/estimate` returns a **price guide**: the range of quotes from partners nearby who could take the
+  job, or typical prices when none have priced it.
+- Each offer stores the quote for that partner; accepting copies it onto the request, locking the price. Completing a
+  fixed job ignores any amount sent by the app and uses the locked price; completing a repair requires the agreed total.
+
 ### Dispatch
 
 The dispatcher keeps all of its state in Postgres, so any API instance can run it and a restart loses nothing.
 
-1. When a request is created, find candidates: approved, of a type that fits the request
-   (`providerTypesForRequest`), online, travelling to customers, seen in the last 3 minutes, within the search radius
-   **and** their own service radius, not busy, not already offered this request.
-2. Rank by distance (PostGIS KNN on `live_location`) and offer the job to the nearest batch (default 3). Each offer is
-   pushed over the socket (`offer:new`) and as a push notification.
+1. When a request is created, find candidates: approved, not paused for billing, of a type that fits the job
+   (`providerTypesForJob`), **with prices for that job** (and the requested fuel), online, travelling to customers,
+   seen in the last 3 minutes, within the search radius **and** their own service radius, not busy, not already
+   offered this request.
+2. Rank by distance (PostGIS KNN on `live_location`) and offer the job to the nearest batch (default 3), each with its
+   own quote. Each offer is pushed over the socket (`offer:new`) and as a push notification.
 3. A sweep runs every 5 seconds: expire lapsed offers, move on to the next batch, widen the radius (5 → 10 → 20 → 40
    km), and expire searches older than 10 minutes.
 4. Accepting is a single conditional update; the winner's other pending offers are withdrawn and every other offer for
@@ -109,19 +135,48 @@ The dispatcher keeps all of its state in Postgres, so any API instance can run i
 Defaults live in configuration: `DISPATCH_OFFER_TTL_SECONDS`, `DISPATCH_BATCH_SIZE`, `DISPATCH_SEARCH_TIMEOUT_MINUTES`,
 `PROVIDER_STALE_SECONDS`.
 
+### Shop and orders
+
+`GET /v1/shop/items` searches active items from approved, unpaused businesses within a radius (word-by-word match on
+name, brand, vehicle fit, description and category), sorted by distance or price, and returns each with its business
+and distance. An order (`POST /v1/orders`) holds up to 10 lines from one business, snapshots names and prices, checks
+stock and — for delivery — the business's delivery fee and service radius. The business moves it through
+`placed → accepted → ready | out_for_delivery → completed` (or declines with a reason); the driver can cancel until it
+is ready. Completing decrements tracked stock and charges the order fee. A sweep cancels orders unanswered after 24
+hours. Every change is pushed as `order:updated` to both sides.
+
+### Billing
+
+Billing is a ledger: `billing_charges` and `billing_payments` are append-only and the balance is derived from them.
+
+- **Trial.** Approving a business starts a free trial (`BILLING_TRIAL_DAYS`); the first subscription period starts when
+  it ends.
+- **Subscriptions.** A sweep (every 10 minutes) charges each approved business for every month it has started since
+  its last renewal. A unique index on (business, period start) makes this safe to run on several instances.
+- **Service fees.** Completing a job or an order adds a fee charge in the same transaction:
+  `BILLING_SERVICE_FEE_PERCENT` of the job amount less goods (fuel), or `BILLING_ORDER_FEE_PERCENT` of the order
+  subtotal, rounded to UGX 100.
+- **Standing.** Payments settle the oldest charges first (credits apply immediately). If the oldest unpaid charge is
+  older than `BILLING_GRACE_DAYS`, the business is marked overdue: it is taken offline, excluded from dispatch and the
+  shop, and cannot go back online until it pays. Paying clears the flag at once.
+- **Payments.** `PAYMENTS_DRIVER=manual` records mobile money payments as pending for finance to confirm or reject in
+  the console; staff can also record cash or bank payments, and admins can post adjustments. Every staff action is
+  audited. `sandbox` (development only) confirms payments instantly.
+
 ### Realtime
 
 Socket.IO at `/realtime`, authenticated with the access token at handshake. Each socket joins `user:{id}`; sockets from
 the partner app also join `provider:{id}`; a participant can join `request:{id}` while a job is active.
 
-| Event              | Direction        | Purpose                                                                  |
-| ------------------ | ---------------- | ------------------------------------------------------------------------ |
-| `offer:new`        | server → partner | New job offer.                                                           |
-| `offer:closed`     | server → partner | Offer taken, cancelled or expired.                                       |
-| `request:updated`  | server → both    | Full request after any status change.                                    |
-| `request:location` | server → both    | Live position of the other party during a job.                           |
-| `provider:status`  | server → partner | Verification decision (approved, changes requested, …).                  |
-| `location:update`  | client → server  | Position ping; partners' pings are throttled to one DB write every 10 s. |
+| Event              | Direction        | Purpose                                                                    |
+| ------------------ | ---------------- | -------------------------------------------------------------------------- |
+| `offer:new`        | server → partner | New job offer.                                                             |
+| `offer:closed`     | server → partner | Offer taken, cancelled or expired.                                         |
+| `request:updated`  | server → both    | Full request after any status change.                                      |
+| `request:location` | server → both    | Live position of the other party during a job.                             |
+| `provider:status`  | server → partner | Verification decision (approved, changes requested, …) or a billing pause. |
+| `order:updated`    | server → both    | Full shop order after any status change.                                   |
+| `location:update`  | client → server  | Position ping; partners' pings are throttled to one DB write every 10 s.   |
 
 Clients also poll at a low rate, so a dropped socket degrades to slightly slower updates rather than a stuck screen.
 Running several API instances requires the Socket.IO Redis adapter (planned; see roadmap).
@@ -136,7 +191,9 @@ start with it, as it does with the console SMS driver.
 
 A static single-page app (Vite build) that talks to the same API with staff tokens. The refresh token is kept in
 `sessionStorage` (closing the tab ends the session) and the access token in memory. Document previews load through
-short-lived signed URLs.
+short-lived signed URLs. Pages load on first visit; the live map uses Leaflet with a configurable tile server
+(`VITE_MAP_TILE_URL`, OpenStreetMap by default — use a commercial or self-hosted tile service in production) and polls
+`GET /v1/admin/live` every 10 seconds for online partners (last reported position) and open requests.
 
 ## Security checklist
 

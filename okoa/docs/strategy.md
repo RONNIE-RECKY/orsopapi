@@ -32,14 +32,18 @@ they are trustworthy to strangers, and lose time to calls that come to nothing.
 Three products on one platform:
 
 1. **Okoa (driver app, iOS and Android)** — one tap to get a mechanic, a tow truck or fuel delivered to your exact
-   location; live tracking of the provider; a directory of verified garages, fuel stations, tyre services, auto
-   electricians and parts dealers near you; ratings after every job.
+   location, with the price shown up front; live tracking of the provider; a directory of verified garages, fuel
+   stations, tyre services, auto electricians and parts dealers near you; a **shop** to compare and order spare parts
+   and book car services (servicing, diagnostics, tyres, bodywork, car wash…) from verified businesses nearby; ratings
+   after every job.
 2. **Okoa Partner (provider app, iOS and Android)** — quick phone sign-up, guided business profile, document upload
-   (camera, gallery or PDF), status of verification, an online/offline switch, job offers with a countdown, navigation to
-   the driver, status updates, earnings and ratings.
+   (camera, gallery or PDF), status of verification, **the partner's own price list**, an online/offline switch, job
+   offers with a countdown and the price they will be paid, navigation to the driver, status updates, a **shop
+   catalogue and order inbox**, earnings, ratings and **billing** (subscription, fees and payments).
 3. **Okoa Console (web, for the verification and operations team)** — verification queue, document review with
-   send-back reasons, approve / request changes / reject / suspend decisions with an audit trail, provider directory and
-   request monitoring.
+   send-back reasons, approve / request changes / reject / suspend decisions with an audit trail, provider directory,
+   request and shop-order monitoring, a **live map** of partners and open requests, and **billing** (payments to
+   match, partner balances, adjustments).
 
 ### Principles
 
@@ -49,7 +53,9 @@ Three products on one platform:
   licences and premises. The verified badge is earned, never bought.
 - **Works on real phones and real networks.** Small bundles, low-end Android first, graceful behaviour on slow or
   dropping connections, SMS for sign-in, phone and WhatsApp for contact.
-- **Honest prices.** An estimate is shown before the request is sent; the provider records what was actually paid.
+- **Honest prices.** Where a job can be priced before anyone sees the car — a jump start, a battery, a puncture, a tow,
+  fuel — the partner sets the price and the driver sees it before asking. Where it cannot — a breakdown nobody has
+  diagnosed yet — the driver sees the call-out fee and the repair is agreed on site. Drivers never pay Okoa a fee.
 
 ### Registration ("quick registration")
 
@@ -60,33 +66,70 @@ and resume at any time; the app shows exactly what is still missing.
 ## 3. How a request works
 
 1. The driver chooses **Mechanic**, **Tow truck** or **Fuel delivery**, confirms the pin and (optionally) the problem,
-   vehicle, destination or litres. An estimate is shown.
-2. The platform offers the job to the nearest verified, online providers of the right type, in small batches, widening
-   the radius (5 → 10 → 20 → 40 km) if nobody accepts. Each offer is open for 45 seconds.
-3. The first provider to accept gets the job; everyone else's offer closes instantly.
-4. The driver sees who is coming, their rating and verified badge, can call or WhatsApp them, and follows them on the
-   map. The provider sees the driver's live position and gets one-tap navigation.
-5. The provider marks _on the way_, _arrived_, _started_ and _completed_ (with the amount paid). The driver rates the
-   job.
+   vehicle, destination or litres. For a flat battery or tyre they can pick the fix they want (jump start, new battery,
+   puncture repair, fit the spare) or "not sure". The app shows the price range from verified partners nearby.
+2. The platform offers the job to the nearest verified, online providers of the right type **that have priced that
+   job**, in small batches, widening the radius (5 → 10 → 20 → 40 km) if nobody accepts. Each offer is open for 45
+   seconds and shows the partner exactly what they will be paid.
+3. The first provider to accept gets the job and **their price is locked**; everyone else's offer closes instantly.
+4. The driver sees who is coming, the agreed price, their rating and verified badge, can call or WhatsApp them, and
+   follows them on the map. The provider sees the driver's live position and gets one-tap navigation.
+5. The provider marks _on the way_, _arrived_, _started_ and _completed_. Fixed-price jobs complete at the locked price;
+   for a breakdown repair the mechanic enters the total agreed with the driver after diagnosis. The driver pays the
+   provider directly and rates the job.
 6. If nobody accepts within 10 minutes, the driver is told and shown trusted businesses nearby to call directly.
 
 Problem-specific routing is built in: a flat tyre goes to tyre services first, a flat battery to auto electricians, an
 accident to mechanics and tow operators.
 
+### Pricing
+
+| Job                                    | Who sets the price                              | What the driver sees before asking          |
+| -------------------------------------- | ----------------------------------------------- | ------------------------------------------- |
+| Jump start, new battery fitted         | Each mechanic / auto electrician                | Fixed price range from partners nearby      |
+| Puncture repair, fit spare wheel       | Each mechanic / tyre service                    | Fixed price range from partners nearby      |
+| Tow                                    | Each tow operator: hook-up fee + rate per km    | Fixed price for the distance to drop-off    |
+| Fuel delivery                          | Each station: its own pump price + delivery fee | Fixed price for the litres ordered          |
+| Breakdown repair (fault not yet known) | Mechanic's call-out fee; repair agreed on site  | Call-out fee range, "repair agreed on site" |
+| Parts and car services in the shop     | Each business, per item                         | The item price, plus delivery if chosen     |
+
+A partner only receives offers for the jobs they have priced. Until partners nearby have priced a job, the app shows
+typical Kampala prices instead (call-out UGX 30,000; jump start UGX 25,000; tow UGX 150,000 + UGX 5,000/km; fuel
+delivery UGX 15,000 + pump price), and labels them as such.
+
+### The shop
+
+Spare parts dealers, garages, tyre services, auto electricians and stations list what they sell — parts (with brand,
+condition, the cars they fit and stock) and services (with typical duration). Drivers search by part, brand or car
+model, filter by category, and see the nearest or cheapest first. An order is either collected at the business or
+delivered (if the business set a delivery fee and the address is within its service radius). The business accepts or
+declines with a reason, marks it ready or out for delivery, then completed; unanswered orders are cancelled after 24
+hours. The driver pays the business directly.
+
 ## 4. Business model
 
-The model is phased so that supply grows before we charge it.
+**Drivers pay nothing to Okoa.** They pay partners directly (cash or mobile money) at the price shown in the app. All
+platform revenue comes from partners, who get customers they would not otherwise reach:
 
-| Phase                  | Revenue                                                                                      | Why                                                                     |
-| ---------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Pilot (Kampala)        | None. Providers are paid in cash or mobile money directly.                                   | Build verified supply and prove fulfilment times.                       |
-| Launch                 | 10–15% service fee on jobs paid in-app (MTN MoMo, Airtel Money, cards).                      | Payments in-app also give receipts, dispute handling and fraud signals. |
-| Scale                  | Partner subscriptions (priority dispatch, promoted listing, analytics) for garages/stations. | Recurring revenue from the best providers without paywalling trust.     |
-| B2B                    | Fleet accounts (monthly invoicing, breakdown reports) and insurer roadside-assistance plans. | Larger, predictable contracts; insurers already pay for roadside cover. |
-| Marketplace extensions | Spare-parts ordering and delivery; fuel delivery margin.                                     | Natural add-ons once the network and logistics exist.                   |
+| Revenue                    | How it works                                                                                                          |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Monthly subscription       | UGX 50,000 per business per month, after a 30-day free trial that starts when the business is approved.               |
+| Service fee on jobs        | 10% of the amount the driver paid, charged when the job is completed. Fuel litres are passed on at cost and excluded. |
+| Service fee on shop orders | 5% of the items (delivery fees are excluded), charged when the order is completed.                                    |
 
-Default price guidance in the app (adjustable per city): mechanic call-out UGX 30,000 including the first 3 km, then
-UGX 2,000/km; tow UGX 150,000 base plus UGX 5,000/km; fuel delivery UGX 15,000 plus pump price.
+All amounts are configuration (`BILLING_*`), so they can change per market without a release. Fees and subscriptions
+build up a balance on the partner's account, which they pay by mobile money from the partner app. A balance unpaid 14
+days after it falls due pauses the account: the partner goes offline and stops receiving jobs and orders until it is
+paid. Their verified listing is not removed, so paying restores them instantly.
+
+**Collecting payments.** Until merchant accounts with MTN MoMo and Airtel Money are in place, partners pay to the
+company's merchant code quoting their account reference, tap _I have sent the money_, and the finance team confirms
+the payment in the console (`PAYMENTS_DRIVER=manual`). The sandbox driver used in development confirms payments
+instantly and is refused in production. A direct mobile money collection API replaces the manual step in Phase 2.
+
+Later revenue lines, once the network is dense: fleet accounts (monthly invoicing, breakdown reports), insurer
+roadside-assistance plans, and promoted listings in the shop (clearly labelled, never affecting the verified badge or
+dispatch order).
 
 ## 5. Go-to-market
 
@@ -140,12 +183,13 @@ expanding.
 
 ## 8. Risks and how we handle them
 
-| Risk                                                  | Mitigation                                                                                                                         |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Not enough providers online at night                  | Night-shift incentives, tow partners on retainers in the pilot, clear fallback to a directory of trusted businesses.               |
-| Providers and drivers taking repeat jobs off-platform | Keep value on-platform: payments protection, receipts, ratings, insurance-backed jobs, subscription perks.                         |
-| Fake or borrowed documents                            | Cross-checking names across documents, call-back to the owner, field visits, suspension on any mismatch found later.               |
-| Disputes about price                                  | Estimate shown upfront, final amount recorded by the provider, rating + support follow-up; in-app payments in the launch phase.    |
-| Low-end phones and costly data                        | Small native bundles, minimal map tiles, SMS sign-in, phone/WhatsApp fallback.                                                     |
-| Personal data protection                              | Comply with Uganda's Data Protection and Privacy Act 2019 (register with PDPO, privacy notice, retention limits, access controls). |
-| Background location rejected by app stores            | Prominent in-app disclosure, location only while online, store declarations prepared in advance (see roadmap).                     |
+| Risk                                                  | Mitigation                                                                                                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Not enough providers online at night                  | Night-shift incentives, tow partners on retainers in the pilot, clear fallback to a directory of trusted businesses.                              |
+| Providers and drivers taking repeat jobs off-platform | Keep value on-platform: a steady flow of new customers, ratings, receipts and the shop; fees are small next to the job.                           |
+| Fake or borrowed documents                            | Cross-checking names across documents, call-back to the owner, field visits, suspension on any mismatch found later.                              |
+| Disputes about price                                  | Partner prices shown before the request and locked on acceptance; repairs agreed on site and recorded by the partner; rating + support follow-up. |
+| Partners not paying their balance                     | Fees accrue automatically per completed job or order; balances unpaid past the grace period pause the account until paid.                         |
+| Low-end phones and costly data                        | Small native bundles, minimal map tiles, SMS sign-in, phone/WhatsApp fallback.                                                                    |
+| Personal data protection                              | Comply with Uganda's Data Protection and Privacy Act 2019 (register with PDPO, privacy notice, retention limits, access controls).                |
+| Background location rejected by app stores            | Prominent in-app disclosure, location only while online, store declarations prepared in advance (see roadmap).                                    |
