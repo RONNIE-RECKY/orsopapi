@@ -23,6 +23,7 @@ async function toPlace(ctx: AppContext, p: Provider, distanceM: number, items: n
     isOnline: p.isOnline && !!p.lastSeenAt && Date.now() - p.lastSeenAt.getTime() < ONLINE_WINDOW_MS,
     offersMobileService: p.offersMobileService,
     fuelPrices: p.fuelPrices ?? null,
+    fuelOutOfStock: p.fuelOutOfStock,
     rates: ratesOf(p),
     catalogCount: items,
   };

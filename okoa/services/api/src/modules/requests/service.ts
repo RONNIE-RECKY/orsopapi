@@ -4,7 +4,9 @@ import {
   canCustomerCancel,
   canProviderAdvance,
   canProviderCancel,
+  chargedAtPairing,
   feeableAmount,
+  formatMoney,
   JOB_TYPE_CONFIG,
   maskPhone,
   priceGuide,
@@ -12,15 +14,18 @@ import {
   serviceFee,
   typicalQuote,
   type CreateRequestInput,
+  type EstimateDTO,
   type EstimateRequestInput,
+  type FuelStationsQuery,
   type LocationPing,
   type OfferDTO,
+  type PayRequestInput,
   type PriceGuide,
   type Quote,
   type RequestStatus,
   type ServiceRequestDTO,
 } from '@okoa/shared';
-import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import type { AppContext } from '../../context';
 import {
   providers,
@@ -29,17 +34,34 @@ import {
   requestOffers,
   serviceRequests,
   users,
+  type MobilePayment,
   type ServiceRequest,
 } from '../../db/schema';
 import { requestCode } from '../../lib/crypto';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { isUniqueViolation } from '../../lib/pg';
 import type { BillingService } from '../billing/service';
+import type { PaymentService } from '../payments/service';
 import { photoUrl, toProviderSummary } from '../providers/mappers';
 import { Dispatcher } from './dispatcher';
+import { fuelStationOptions } from './fuel';
 import { quoteContext, resolveJob } from './pricing';
 
 type Viewer = 'customer' | 'provider' | 'admin';
+
+/** The stored part of an estimate: the price range, without who is online right now. */
+const guideOf = (e: EstimateDTO): PriceGuide => ({
+  job: e.job,
+  mode: e.mode,
+  currency: e.currency,
+  low: e.low,
+  high: e.high,
+  sampleSize: e.sampleSize,
+  lines: e.lines,
+});
+
+/** Steps in which the provider is with the driver and can bill them. */
+const BILLABLE: RequestStatus[] = ['arrived', 'in_progress'];
 
 const STATUS_TIMESTAMP: Partial<Record<RequestStatus, keyof ServiceRequest>> = {
   arrived: 'arrivedAt',
@@ -53,10 +75,33 @@ export class RequestService {
   constructor(
     private readonly ctx: AppContext,
     private readonly billing: BillingService,
+    private readonly payments: PaymentService,
   ) {
     this.dispatcher = new Dispatcher(ctx, {
       publish: (id) => this.publish(id),
       offerDTO: (request, offer) => this.offerDTO(request, offer),
+      expired: (id) => this.refundIfUnmatched(id),
+    });
+
+    payments.on('service_fee', {
+      onSuccess: async (payment) => {
+        if (payment.requestId) {
+          await this.refundIfUnmatched(payment.requestId);
+          await this.publish(payment.requestId);
+        }
+      },
+      onFailure: async (payment) => {
+        if (payment.requestId) await this.publish(payment.requestId);
+      },
+    });
+
+    payments.on('job', {
+      onSuccess: async (payment) => {
+        if (payment.requestId) await this.onJobPaid(payment);
+      },
+      onFailure: async (payment) => {
+        if (payment.requestId) await this.publish(payment.requestId);
+      },
     });
   }
 
@@ -72,13 +117,21 @@ export class RequestService {
     const { db, storage } = this.ctx;
     const withEvents = opts.events ?? true;
 
-    const [provider, customer, events, rating] = await Promise.all([
+    const [provider, customer, events, rating, target, feePayment, jobPayment] = await Promise.all([
       r.providerId ? db.query.providers.findFirst({ where: eq(providers.id, r.providerId) }) : null,
       viewer === 'customer' ? null : db.query.users.findFirst({ where: eq(users.id, r.customerId) }),
       withEvents
         ? db.select().from(requestEvents).where(eq(requestEvents.requestId, r.id)).orderBy(asc(requestEvents.createdAt))
         : [],
       r.status === 'completed' ? db.query.ratings.findFirst({ where: eq(ratings.requestId, r.id) }) : null,
+      r.targetProviderId && !r.providerId
+        ? db.query.providers.findFirst({
+            where: eq(providers.id, r.targetProviderId),
+            columns: { id: true, businessName: true },
+          })
+        : null,
+      r.customerFee && viewer !== 'provider' ? this.payments.latest({ requestId: r.id, purpose: 'service_fee' }) : null,
+      r.billedAt ? this.payments.latest({ requestId: r.id, purpose: 'job' }) : null,
     ]);
 
     const assigned = ASSIGNED_REQUEST_STATUSES.includes(r.status);
@@ -100,6 +153,21 @@ export class RequestService {
       quote: r.quote ?? null,
       finalAmount: r.finalAmount,
       serviceFee: viewer === 'customer' ? null : r.serviceFee,
+      requestedProvider: target ?? null,
+      customerFee:
+        r.customerFee && viewer !== 'provider'
+          ? { amount: r.customerFee, payment: feePayment ? this.payments.dto(feePayment) : null }
+          : null,
+      bill:
+        r.billedAt && r.amountDue !== null
+          ? {
+              amount: r.amountDue,
+              sentAt: r.billedAt.toISOString(),
+              method: r.paymentMethod,
+              paidAt: r.paidAt?.toISOString() ?? null,
+              payment: jobPayment ? this.payments.dto(jobPayment) : null,
+            }
+          : null,
       currency: r.currency,
       createdAt: r.createdAt.toISOString(),
       acceptedAt: r.acceptedAt?.toISOString() ?? null,
@@ -134,6 +202,7 @@ export class RequestService {
       distanceM: offer.distanceM,
       expiresAt: offer.expiresAt.toISOString(),
       quote: offer.quote ?? typicalQuote(r.job, this.contextOf(r)),
+      pairingFee: chargedAtPairing(r.job) ? this.ctx.config.billing.pairingFee : 0,
       request: {
         id: r.id,
         code: r.code,
@@ -171,22 +240,33 @@ export class RequestService {
    * The price range for a job before anyone accepts it, drawn from the prices
    * nearby providers have set for themselves.
    */
-  async estimate(input: EstimateRequestInput): Promise<PriceGuide> {
+  async estimate(input: EstimateRequestInput): Promise<EstimateDTO> {
     const issue = input.service === 'fuel' ? null : (input.issue ?? null);
     const job = resolveJob(input.service, issue, input.job);
     const fuel = input.service === 'fuel' ? (input.fuel ?? null) : null;
-    const context = quoteContext({
-      service: input.service,
-      pickup: input.pickup,
-      dropoff: input.dropoff ?? null,
-      fuel,
-    });
+    const request = { service: input.service, pickup: input.pickup, dropoff: input.dropoff ?? null, fuel };
+    const context = quoteContext(request);
 
-    const nearby = await this.dispatcher.pricedNearby(job, issue, input.pickup, fuel);
-    const quotes = nearby
-      .map((p) => quoteJob(job, p.rates, p.fuelPrices, context, this.ctx.config.billing.currency))
+    const [priced, nearby] = await Promise.all([
+      this.dispatcher.pricedNearby(job, issue, input.pickup, fuel),
+      this.dispatcher.availability(job, issue, input.pickup, fuel),
+    ]);
+    // Fuel delivery depends on how far each station is from the driver.
+    const quotes = priced
+      .map((p) =>
+        quoteJob(job, p.rates, p.fuelPrices, quoteContext(request, p.location), this.ctx.config.billing.currency),
+      )
       .filter((q): q is Quote => q !== null);
-    return priceGuide(job, quotes, context);
+    return { ...priceGuide(job, quotes, context), nearby, customerFee: this.customerFeeFor(job) };
+  }
+
+  private customerFeeFor(job: ServiceRequest['job']) {
+    return chargedAtPairing(job) ? this.ctx.config.billing.customerServiceFee : 0;
+  }
+
+  /** Stations a driver can order fuel from, with the delivered price from each. */
+  fuelStations(query: FuelStationsQuery) {
+    return fuelStationOptions(this.ctx, query);
   }
 
   async create(customerId: string, input: CreateRequestInput) {
@@ -194,14 +274,36 @@ export class RequestService {
     const issue = input.service === 'fuel' ? null : (input.issue ?? null);
     const job = resolveJob(input.service, issue, input.service === 'mechanic' ? input.job : null);
 
-    const estimate = await this.estimate({
-      service: input.service,
-      issue,
-      job,
-      pickup: input.pickup.location,
-      dropoff: input.service === 'tow' ? input.dropoff.location : null,
-      fuel: input.service === 'fuel' ? input.fuel : null,
-    });
+    let estimate: PriceGuide;
+    let targetProviderId: string | null = null;
+    if (input.service === 'fuel' && input.providerId) {
+      // The driver picked a station: its delivered price is the price, if it can still take the order.
+      const [station] = await fuelStationOptions(
+        this.ctx,
+        { lat: input.pickup.location.lat, lng: input.pickup.location.lng, ...input.fuel },
+        input.providerId,
+      );
+      if (!station) throw notFound('Station');
+      if (!station.available || !station.quote) {
+        throw conflict(
+          'station_unavailable',
+          `${station.provider.businessName}: ${station.unavailableReason ?? 'Cannot take your order right now'}. Choose another station.`,
+        );
+      }
+      estimate = priceGuide(job, [station.quote]);
+      targetProviderId = station.provider.id;
+    } else {
+      estimate = guideOf(
+        await this.estimate({
+          service: input.service,
+          issue,
+          job,
+          pickup: input.pickup.location,
+          dropoff: input.service === 'tow' ? input.dropoff.location : null,
+          fuel: input.service === 'fuel' ? input.fuel : null,
+        }),
+      );
+    }
 
     let created: ServiceRequest | undefined;
     for (let attempt = 0; attempt < 3 && !created; attempt++) {
@@ -223,7 +325,9 @@ export class RequestService {
               dropoff: input.service === 'tow' ? input.dropoff.location : null,
               dropoffAddress: input.service === 'tow' ? (input.dropoff.address ?? null) : null,
               fuel: input.service === 'fuel' ? input.fuel : null,
+              targetProviderId,
               estimate,
+              customerFee: this.customerFeeFor(job) || null,
               currency: estimate.currency,
             })
             .returning();
@@ -282,6 +386,7 @@ export class RequestService {
 
     await this.addEvent(id, 'cancelled', 'customer', reason);
     await this.dispatcher.closePendingOffers(id, 'cancelled');
+    await this.refundIfUnmatched(id);
     await this.publish(id);
 
     if (updated.providerId) {
@@ -296,6 +401,121 @@ export class RequestService {
       }
     }
     return this.toDTO(updated, 'customer');
+  }
+
+  /* ---------- Payments ---------- */
+
+  /**
+   * The driver's service fee for a breakdown is only kept once a provider is
+   * with them. If the search ends with nobody attached, it goes back.
+   */
+  private async refundIfUnmatched(requestId: string) {
+    const r = await this.load(requestId);
+    const unmatched = r.status === 'expired' || (r.status === 'cancelled' && !r.providerId);
+    if (!unmatched) return;
+    const fee = await this.payments.latest({ requestId, purpose: 'service_fee' });
+    if (fee) await this.payments.refund(fee, 'no provider was paired');
+  }
+
+  /** Charges the driver's service fee for a breakdown, unless it is paid or waiting for approval. */
+  private async chargeCustomerFee(r: ServiceRequest, phone?: string) {
+    if (!r.customerFee || !this.payments.inApp) return;
+    const existing = await this.payments.latest({ requestId: r.id, purpose: 'service_fee' });
+    if (existing && (existing.status === 'successful' || existing.status === 'pending')) return;
+    await this.payments.request({
+      userId: r.customerId,
+      purpose: 'service_fee',
+      amount: r.customerFee,
+      phone: await this.payments.payerPhone(r.customerId, phone),
+      description: `Okoa service fee for ${r.code}`,
+      requestId: r.id,
+    });
+  }
+
+  /** Lets a driver try the service fee again, e.g. from another number after a decline. */
+  async retryCustomerFee(customerId: string, id: string, phone?: string) {
+    const r = await this.load(id);
+    if (r.customerId !== customerId) throw notFound('Request');
+    if (!r.customerFee || !r.providerId || !ASSIGNED_REQUEST_STATUSES.includes(r.status)) {
+      throw conflict('nothing_to_pay', 'There is no service fee to pay on this request');
+    }
+    await this.chargeCustomerFee(r, phone);
+    await this.publish(id);
+    return this.toDTO(await this.load(id), 'customer');
+  }
+
+  /** The driver settling the provider's bill: in the app with mobile money, or in cash. */
+  async payBill(customerId: string, id: string, input: PayRequestInput) {
+    const r = await this.load(id);
+    if (r.customerId !== customerId) throw notFound('Request');
+    if (!r.billedAt || r.amountDue === null || !r.providerId || !BILLABLE.includes(r.status)) {
+      throw conflict('not_billed', 'Your provider has not sent the bill yet');
+    }
+    if (r.paidAt) throw conflict('already_paid', 'This job is already paid');
+    const provider = await this.ctx.db.query.providers.findFirst({ where: eq(providers.id, r.providerId) });
+
+    if (input.method === 'cash') {
+      await this.ctx.db
+        .update(serviceRequests)
+        .set({ paymentMethod: 'cash' })
+        .where(and(eq(serviceRequests.id, id), isNull(serviceRequests.paidAt)));
+      if (provider) {
+        await this.ctx.push.notifyUsers([provider.ownerId], {
+          title: 'Paying in cash',
+          body: `The customer will pay ${formatMoney(r.amountDue, r.currency)} in cash for ${r.code}.`,
+          data: { type: 'job', requestId: id },
+          channelId: 'jobs',
+        });
+      }
+    } else {
+      await this.payments.request({
+        userId: customerId,
+        purpose: 'job',
+        amount: r.amountDue,
+        phone: await this.payments.payerPhone(customerId, input.phone),
+        description: `${provider?.businessName ?? 'Okoa'}, ${r.code}`,
+        requestId: id,
+        providerId: r.providerId,
+      });
+    }
+    await this.publish(id);
+    return this.toDTO(await this.load(id), 'customer');
+  }
+
+  /** A successful in-app payment for a job. If the job moved on without it, the money goes back. */
+  private async onJobPaid(payment: MobilePayment) {
+    const requestId = payment.requestId!;
+    const [updated] = payment.providerId
+      ? await this.ctx.db
+          .update(serviceRequests)
+          .set({ paymentMethod: 'mobile_money', paidAt: new Date() })
+          .where(
+            and(
+              eq(serviceRequests.id, requestId),
+              isNull(serviceRequests.paidAt),
+              inArray(serviceRequests.status, BILLABLE),
+              eq(serviceRequests.providerId, payment.providerId),
+              eq(serviceRequests.amountDue, payment.amount),
+            ),
+          )
+          .returning()
+      : [];
+    if (!updated) {
+      await this.payments.refund(payment, 'job no longer payable');
+      await this.publish(requestId);
+      return;
+    }
+
+    await this.publish(requestId);
+    const provider = await this.ctx.db.query.providers.findFirst({ where: eq(providers.id, updated.providerId!) });
+    if (provider) {
+      await this.ctx.push.notifyUsers([provider.ownerId], {
+        title: 'Paid in the app',
+        body: `${formatMoney(updated.amountDue ?? 0, updated.currency)} received for ${updated.code}. You can complete the job.`,
+        data: { type: 'job', requestId },
+        channelId: 'jobs',
+      });
+    }
   }
 
   async rate(customerId: string, id: string, score: number, comment: string | null) {
@@ -382,6 +602,9 @@ export class RequestService {
     }
 
     const quote = offer.quote ?? (await this.currentQuote(providerId, offer.requestId));
+    const { job } = await this.load(offer.requestId);
+    // Breakdowns are billed to the provider on pairing, since the final price is only agreed on site.
+    const pairingFee = chargedAtPairing(job) ? this.ctx.config.billing.pairingFee : 0;
 
     let accepted: ServiceRequest | undefined;
     try {
@@ -389,10 +612,23 @@ export class RequestService {
         const [request] = await tx
           .update(serviceRequests)
           // The provider's price is locked in the moment they accept.
-          .set({ status: 'accepted', providerId, acceptedAt: new Date(), quote })
+          .set({
+            status: 'accepted',
+            providerId,
+            acceptedAt: new Date(),
+            quote,
+            ...(pairingFee ? { serviceFee: pairingFee } : {}),
+          })
           .where(and(eq(serviceRequests.id, offer.requestId), eq(serviceRequests.status, 'searching')))
           .returning();
         if (!request) return undefined;
+
+        await this.billing.chargeServiceFee(tx, {
+          providerId,
+          requestId: request.id,
+          amount: pairingFee,
+          description: `Service fee, ${JOB_TYPE_CONFIG[job].label.toLowerCase()} pairing`,
+        });
 
         await tx
           .update(requestOffers)
@@ -419,12 +655,20 @@ export class RequestService {
 
     await this.dispatcher.closePendingOffers(accepted.id, 'taken', offerId);
     await this.withdrawOtherOffers(providerId);
+    try {
+      await this.chargeCustomerFee(accepted);
+    } catch (err) {
+      // The driver can pay it from the request screen; the job goes ahead either way.
+      this.ctx.log.warn({ err, requestId: accepted.id }, 'could not request the service fee');
+    }
     await this.publish(accepted.id);
 
     const provider = await db.query.providers.findFirst({ where: eq(providers.id, providerId) });
     await this.ctx.push.notifyUsers([accepted.customerId], {
       title: 'Help is on the way',
-      body: `${provider?.businessName ?? 'A provider'} accepted your request.`,
+      body: accepted.customerFee
+        ? `${provider?.businessName ?? 'A provider'} accepted your request. Approve the ${formatMoney(accepted.customerFee, accepted.currency)} service fee on your phone.`
+        : `${provider?.businessName ?? 'A provider'} accepted your request.`,
       data: { type: 'request', requestId: accepted.id },
     });
     return this.toDTO(accepted, 'provider');
@@ -499,7 +743,7 @@ export class RequestService {
     return this.toDTO(r, 'provider');
   }
 
-  async advance(providerId: string, id: string, to: RequestStatus, finalAmount?: number) {
+  async advance(providerId: string, id: string, to: RequestStatus) {
     const r = await this.load(id);
     if (r.providerId !== providerId) throw notFound('Job');
     if (!canProviderAdvance(r.status, to)) {
@@ -514,12 +758,26 @@ export class RequestService {
     const stamp = STATUS_TIMESTAMP[to];
     if (stamp) Object.assign(patch, { [stamp]: new Date() });
 
+    // Breakdowns were charged on pairing; everything else is charged a percentage now.
     let fee = 0;
     if (to === 'completed') {
-      const amount = this.amountCharged(r, finalAmount);
-      fee = amount === null ? 0 : serviceFee(feeableAmount(amount, r.quote), this.ctx.config.billing.serviceFeePercent);
-      patch.finalAmount = amount;
-      patch.serviceFee = fee;
+      if (r.amountDue === null || !r.billedAt) {
+        throw new AppError(409, 'not_billed', 'Send the customer the bill before completing the job');
+      }
+      if (!r.paidAt) {
+        throw new AppError(
+          409,
+          'not_paid',
+          r.paymentMethod === 'cash'
+            ? 'Confirm you have received the cash before completing the job'
+            : 'The customer has not paid yet',
+        );
+      }
+      patch.finalAmount = r.amountDue;
+      if (!chargedAtPairing(r.job)) {
+        fee = serviceFee(feeableAmount(r.amountDue, r.quote), this.ctx.config.billing.serviceFeePercent);
+        patch.serviceFee = fee;
+      }
     }
 
     const [updated] = await this.ctx.db.transaction(async (tx) => {
@@ -541,6 +799,14 @@ export class RequestService {
           amount: fee,
           description: `Service fee, ${JOB_TYPE_CONFIG[r.job].label.toLowerCase()}`,
         });
+        if (r.paymentMethod === 'mobile_money') {
+          await this.billing.creditCollection(tx, {
+            providerId,
+            requestId: id,
+            amount: r.amountDue!,
+            description: `Paid in the app, ${JOB_TYPE_CONFIG[r.job].label.toLowerCase()}`,
+          });
+        }
       }
       return rows;
     });
@@ -560,16 +826,75 @@ export class RequestService {
   }
 
   /**
-   * Fixed-price jobs are charged at the locked quote. Repairs are charged at
-   * whatever the provider and customer agreed after diagnosis, which the
-   * provider enters when completing the job.
+   * Fixed-price jobs are billed at the locked quote. Repairs are billed at
+   * whatever the provider and customer agreed after diagnosis.
    */
-  private amountCharged(r: ServiceRequest, entered: number | undefined): number | null {
+  private billAmount(r: ServiceRequest, entered: number | undefined): number {
     if (r.quote?.mode === 'fixed') return r.quote.amount;
-    if (entered !== undefined) return entered;
-    if (r.quote)
-      throw new AppError(422, 'amount_required', 'Enter the total the customer paid, including the call-out');
-    return null;
+    if (entered === undefined) {
+      throw new AppError(
+        422,
+        'amount_required',
+        'Enter the price you agreed with the customer, including the call-out',
+      );
+    }
+    return entered;
+  }
+
+  /**
+   * The provider sends the driver what they owe. It can be sent again with a
+   * new amount until the driver has paid, for when the price is renegotiated.
+   */
+  async sendBill(providerId: string, id: string, entered?: number) {
+    const r = await this.load(id);
+    if (r.providerId !== providerId) throw notFound('Job');
+    if (!BILLABLE.includes(r.status)) {
+      throw conflict('not_billable', 'You can send the bill once you are with the customer');
+    }
+    if (r.paidAt) throw conflict('already_paid', 'The customer has already paid');
+    const latest = await this.payments.latest({ requestId: id, purpose: 'job' });
+    if (latest?.status === 'pending') {
+      throw conflict('payment_pending', 'The customer is approving a payment. Wait for it to go through.');
+    }
+
+    const amount = this.billAmount(r, entered);
+    const now = new Date();
+    const [updated] = await this.ctx.db
+      .update(serviceRequests)
+      .set({ amountDue: amount, billedAt: now, paymentMethod: null, paidAt: amount === 0 ? now : null })
+      .where(and(eq(serviceRequests.id, id), isNull(serviceRequests.paidAt)))
+      .returning();
+    if (!updated) throw conflict('already_paid', 'The customer has already paid');
+
+    await this.publish(id);
+    const provider = await this.ctx.db.query.providers.findFirst({ where: eq(providers.id, providerId) });
+    await this.ctx.push.notifyUsers([r.customerId], {
+      title: 'Your bill is ready',
+      body: `${provider?.businessName ?? 'Your provider'}: ${formatMoney(amount, r.currency)}. Pay in the app or in cash.`,
+      data: { type: 'request', requestId: id },
+    });
+    return this.toDTO(updated, 'provider');
+  }
+
+  /** The provider confirming the driver paid them in cash. */
+  async confirmCash(providerId: string, id: string) {
+    const r = await this.load(id);
+    if (r.providerId !== providerId) throw notFound('Job');
+    if (!r.billedAt || !BILLABLE.includes(r.status)) throw conflict('not_billed', 'Send the bill first');
+    if (r.paidAt) throw conflict('already_paid', 'This job is already paid');
+    const latest = await this.payments.latest({ requestId: id, purpose: 'job' });
+    if (latest?.status === 'pending') {
+      throw conflict('payment_pending', 'The customer is paying in the app. Wait for it to go through.');
+    }
+
+    const [updated] = await this.ctx.db
+      .update(serviceRequests)
+      .set({ paymentMethod: 'cash', paidAt: new Date() })
+      .where(and(eq(serviceRequests.id, id), isNull(serviceRequests.paidAt)))
+      .returning();
+    if (!updated) throw conflict('already_paid', 'This job is already paid');
+    await this.publish(id);
+    return this.toDTO(updated, 'provider');
   }
 
   /** A provider pulling out sends the request back to the pool instead of failing it. */
@@ -577,11 +902,27 @@ export class RequestService {
     const r = await this.load(id);
     if (r.providerId !== providerId) throw notFound('Job');
     if (!canProviderCancel(r.status)) throw conflict('cannot_cancel', 'This job can no longer be cancelled');
+    const latest = await this.payments.latest({ requestId: id, purpose: 'job' });
+    if (r.paidAt || latest?.status === 'pending') {
+      throw conflict('job_paid', 'The customer has paid for this job. Complete it, or call Okoa support.');
+    }
 
     const [updated] = await this.ctx.db
       .update(serviceRequests)
-      .set({ status: 'searching', providerId: null, acceptedAt: null, arrivedAt: null, quote: null })
-      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.providerId, providerId)))
+      .set({
+        status: 'searching',
+        providerId: null,
+        acceptedAt: null,
+        arrivedAt: null,
+        quote: null,
+        serviceFee: null,
+        amountDue: null,
+        billedAt: null,
+        paymentMethod: null,
+      })
+      .where(
+        and(eq(serviceRequests.id, id), eq(serviceRequests.providerId, providerId), isNull(serviceRequests.paidAt)),
+      )
       .returning();
     if (!updated) throw conflict('stale_status', 'This job was updated elsewhere');
 

@@ -2,7 +2,7 @@
  * Development data: an ops account plus a handful of verified businesses around
  * central Kampala so the apps have something to show. Safe to re-run.
  */
-import type { CatalogItemInput, ProviderType, RateCard } from '@okoa/shared';
+import type { CatalogItemInput, FuelType, ProviderType, RateCard } from '@okoa/shared';
 import { eq } from 'drizzle-orm';
 import { hashPassword } from '../lib/crypto';
 import { createDatabase } from './client';
@@ -30,6 +30,9 @@ const businesses: {
   rating: number;
   count: number;
   fuel?: { petrol: number; diesel: number };
+  outOfStock?: FuelType[];
+  /** Drives out to customers. Defaults to yes for everyone but shops and washing bays. */
+  mobile?: boolean;
   rates: RateCard;
   catalog?: Omit<CatalogItemInput, 'photoKey' | 'isActive'>[];
 }[] = [
@@ -138,7 +141,7 @@ const businesses: {
     rating: 4.4,
     count: 210,
     fuel: { petrol: 5150, diesel: 4950 },
-    rates: { fuelDelivery: 15_000, orderDelivery: 10_000 },
+    rates: { fuelDelivery: 8_000, fuelDeliveryPerKm: 1_500, orderDelivery: 10_000 },
     catalog: [
       {
         kind: 'part',
@@ -165,7 +168,8 @@ const businesses: {
     rating: 4.2,
     count: 164,
     fuel: { petrol: 5100, diesel: 4900 },
-    rates: { fuelDelivery: 12_000 },
+    outOfStock: ['diesel'],
+    rates: { fuelDelivery: 10_000, fuelDeliveryPerKm: 1_000 },
     catalog: [
       {
         kind: 'service',
@@ -199,6 +203,7 @@ const businesses: {
         brand: 'Bosch',
         condition: 'new',
         price: 85_000,
+        fittingPrice: 30_000,
         stock: 12,
         vehicleFit: 'Toyota Premio, Allion 2007–2016',
       },
@@ -209,6 +214,7 @@ const businesses: {
         brand: 'Chloride Exide',
         condition: 'new',
         price: 340_000,
+        fittingPrice: 10_000,
         stock: 6,
         vehicleFit: 'Most saloons and small SUVs',
       },
@@ -229,6 +235,7 @@ const businesses: {
         brand: 'KYB',
         condition: 'new',
         price: 420_000,
+        fittingPrice: 80_000,
         stock: 2,
         vehicleFit: 'Toyota RAV4 2006–2012',
       },
@@ -238,6 +245,7 @@ const businesses: {
         name: 'Alternator',
         condition: 'used',
         price: 250_000,
+        fittingPrice: 60_000,
         stock: 1,
         vehicleFit: 'Toyota Harrier 2004–2008',
         description: 'Tested, 3 months warranty.',
@@ -274,6 +282,7 @@ const businesses: {
         brand: 'Dunlop',
         condition: 'new',
         price: 280_000,
+        fittingPrice: 15_000,
         stock: 16,
       },
       {
@@ -317,6 +326,7 @@ const businesses: {
         brand: 'Bridgestone',
         condition: 'new',
         price: 360_000,
+        fittingPrice: 10_000,
         stock: 8,
       },
       {
@@ -356,8 +366,68 @@ const businesses: {
         brand: 'Chloride Exide',
         condition: 'new',
         price: 450_000,
+        fittingPrice: 10_000,
         stock: 4,
         vehicleFit: 'Pickups, large SUVs and vans',
+      },
+    ],
+  },
+  {
+    phone: '+256700100011',
+    type: 'car_wash',
+    name: 'Kololo Hand Car Wash',
+    owner: 'Ivan Mugisha',
+    address: 'Upper Kololo Terrace, Kampala',
+    lat: 0.3335,
+    lng: 32.5936,
+    services: ['Body wash', 'Interior cleaning', 'Waxing'],
+    hours: 'Daily 7:00–20:00',
+    rating: 4.6,
+    count: 88,
+    rates: {},
+    catalog: [
+      { kind: 'service', category: 'car_wash', name: 'Body wash', price: 10_000, durationMinutes: 20 },
+      {
+        kind: 'service',
+        category: 'car_wash',
+        name: 'Full wash and vacuum',
+        price: 20_000,
+        durationMinutes: 40,
+      },
+      {
+        kind: 'service',
+        category: 'car_wash',
+        name: 'Engine wash',
+        price: 15_000,
+        durationMinutes: 30,
+        description: 'Degreased and rinsed with the battery covered.',
+      },
+    ],
+  },
+  {
+    phone: '+256700100012',
+    type: 'car_wash',
+    name: 'Bugolobi Wash Bay',
+    owner: 'Grace Atim',
+    address: 'Luthuli Ave, Bugolobi',
+    lat: 0.3176,
+    lng: 32.6183,
+    services: ['Body wash', 'Full wash', 'Mobile wash'],
+    hours: 'Mon–Sat 6:30–19:30',
+    rating: 4.3,
+    count: 51,
+    mobile: true,
+    rates: {},
+    catalog: [
+      { kind: 'service', category: 'car_wash', name: 'Body wash', price: 8_000, durationMinutes: 20 },
+      { kind: 'service', category: 'car_wash', name: 'Interior shampoo', price: 50_000, durationMinutes: 90 },
+      {
+        kind: 'service',
+        category: 'car_wash',
+        name: 'Wash at your home or office',
+        price: 25_000,
+        durationMinutes: 45,
+        description: 'Within 5 km of Bugolobi. We bring the water.',
       },
     ],
   },
@@ -393,8 +463,9 @@ async function main() {
           liveLocation: { lat: b.lat, lng: b.lng },
           services: b.services,
           openingHours: b.hours,
-          offersMobileService: b.type !== 'spare_parts',
+          offersMobileService: b.mobile ?? !['spare_parts', 'car_wash'].includes(b.type),
           fuelPrices: b.fuel ?? null,
+          fuelOutOfStock: b.outOfStock ?? [],
           rates: b.rates,
           ratingAvg: b.rating,
           ratingCount: b.count,
@@ -405,7 +476,7 @@ async function main() {
           billingRenewsAt: trialEndsAt,
         })
         .returning();
-    } else if (Object.keys(provider.rates ?? {}).length === 0) {
+    } else if (Object.keys(provider.rates ?? {}).length === 0 && Object.keys(b.rates).length > 0) {
       // Databases seeded before partners set their own prices.
       const trialEndsAt = provider.trialEndsAt ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
       await db

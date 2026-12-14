@@ -53,9 +53,25 @@ const envSchema = z.object({
   BILLING_ORDER_FEE_PERCENT: z.coerce.number().min(0).max(50).default(5),
   BILLING_TRIAL_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   BILLING_GRACE_DAYS: z.coerce.number().int().min(1).max(90).default(14),
+  BILLING_PAIRING_FEE: z.coerce.number().int().min(0).default(5_000),
+  BILLING_CUSTOMER_SERVICE_FEE: z.coerce.number().int().min(0).default(3_000),
 
-  PAYMENTS_DRIVER: z.enum(['sandbox', 'manual']).default('sandbox'),
+  PAYMENTS_DRIVER: z.enum(['sandbox', 'manual', 'mtn_momo']).default('sandbox'),
   PAYMENTS_MERCHANT_CODE: z.string().optional(),
+  PAYMENTS_SANDBOX_DELAY_MS: z.coerce.number().int().min(0).max(60_000).default(0),
+  PAYMENTS_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(60).default(5),
+
+  MOMO_BASE_URL: z.url().default('https://sandbox.momodeveloper.mtn.com'),
+  MOMO_TARGET_ENVIRONMENT: z.string().default('sandbox'),
+  MOMO_SUBSCRIPTION_KEY: z.string().optional(),
+  MOMO_API_USER: z.string().optional(),
+  MOMO_API_KEY: z.string().optional(),
+  /** The MTN sandbox only accepts EUR; production uses the local currency. */
+  MOMO_CURRENCY: z.string().length(3).optional(),
+  MOMO_CALLBACKS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -75,6 +91,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   }
   if (c.PAYMENTS_DRIVER === 'manual' && !c.PAYMENTS_MERCHANT_CODE) {
     throw new Error('PAYMENTS_MERCHANT_CODE is required for the manual payments driver');
+  }
+  if (c.PAYMENTS_DRIVER === 'mtn_momo' && !(c.MOMO_SUBSCRIPTION_KEY && c.MOMO_API_USER && c.MOMO_API_KEY)) {
+    throw new Error(
+      'MOMO_SUBSCRIPTION_KEY, MOMO_API_USER and MOMO_API_KEY are required for the mtn_momo payments driver',
+    );
   }
   if (c.SMS_DRIVER === 'africastalking' && !(c.AT_USERNAME && c.AT_API_KEY)) {
     throw new Error('AT_USERNAME and AT_API_KEY are required for the africastalking SMS driver');
@@ -130,10 +151,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       orderFeePercent: c.BILLING_ORDER_FEE_PERCENT,
       trialDays: c.BILLING_TRIAL_DAYS,
       graceDays: c.BILLING_GRACE_DAYS,
+      pairingFee: c.BILLING_PAIRING_FEE,
+      // Charging drivers needs in-app payments; with manual payments only partners are billed.
+      customerServiceFee: c.PAYMENTS_DRIVER === 'manual' ? 0 : c.BILLING_CUSTOMER_SERVICE_FEE,
     },
     payments: {
       driver: c.PAYMENTS_DRIVER,
       merchantCode: c.PAYMENTS_MERCHANT_CODE ?? null,
+      /** Whether drivers can pay in the app. With manual payments they pay partners in cash. */
+      inApp: c.PAYMENTS_DRIVER !== 'manual',
+      sandboxDelayMs: c.PAYMENTS_SANDBOX_DELAY_MS,
+      timeoutMinutes: c.PAYMENTS_TIMEOUT_MINUTES,
+      momo: {
+        baseUrl: c.MOMO_BASE_URL.replace(/\/$/, ''),
+        targetEnvironment: c.MOMO_TARGET_ENVIRONMENT,
+        subscriptionKey: c.MOMO_SUBSCRIPTION_KEY ?? '',
+        apiUser: c.MOMO_API_USER ?? '',
+        apiKey: c.MOMO_API_KEY ?? '',
+        currency: c.MOMO_CURRENCY ?? c.BILLING_CURRENCY,
+        callbackUrl: c.MOMO_CALLBACKS ? `${c.PUBLIC_URL.replace(/\/$/, '')}/v1/payments/callbacks/mtn` : null,
+      },
     },
   };
 }

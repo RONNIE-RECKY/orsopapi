@@ -1,6 +1,7 @@
 import {
   ASSIGNED_REQUEST_STATUSES,
   providerTypesForJob,
+  type NearbyAvailabilityDTO,
   quoteJob,
   type FuelOrder,
   type FuelPrices,
@@ -24,12 +25,15 @@ export interface DispatchHooks {
     request: ServiceRequest,
     offer: { id: string; distanceM: number; expiresAt: Date; quote: Quote | null },
   ): OfferDTO;
+  /** A search ended without anyone taking the job. */
+  expired(requestId: string): Promise<void>;
 }
 
 interface Candidate {
   id: string;
   ownerId: string;
   distanceM: number;
+  location: LatLng | null;
   rates: RateCard;
   fuelPrices: FuelPrices | null;
 }
@@ -73,7 +77,7 @@ export class Dispatcher {
     const point = pointSql(origin);
     const radiusKm = config.dispatch.radiiKm[config.dispatch.radiiKm.length - 1]!;
     return db
-      .select({ rates: providers.rates, fuelPrices: providers.fuelPrices })
+      .select({ rates: providers.rates, fuelPrices: providers.fuelPrices, location: providers.location })
       .from(providers)
       .where(
         and(
@@ -89,40 +93,80 @@ export class Dispatcher {
       .limit(limit);
   }
 
-  async findCandidates(request: ServiceRequest, radiusKm: number, limit: number): Promise<Candidate[]> {
+  /** Filters shared by live dispatch and the "online near you" count. */
+  private availableNow() {
+    const staleAfter = new Date(Date.now() - this.ctx.config.dispatch.providerStaleSeconds * 1000);
+    const assigned = sql.raw(ASSIGNED_REQUEST_STATUSES.map((s) => `'${s}'`).join(', '));
+    return and(
+      eq(providers.status, 'approved'),
+      isNull(providers.billingOverdueSince),
+      eq(providers.isOnline, true),
+      eq(providers.offersMobileService, true),
+      gt(providers.lastSeenAt, staleAfter),
+      sql`not exists (select 1 from ${serviceRequests} r where r.provider_id = ${providers.id} and r.status in (${assigned}))`,
+    );
+  }
+
+  /** How many providers could take a job here right now, and how close the nearest is. */
+  async availability(
+    job: JobType,
+    issue: IssueType | null,
+    origin: LatLng,
+    fuel: FuelOrder | null,
+  ): Promise<NearbyAvailabilityDTO> {
     const { config, db } = this.ctx;
+    const point = pointSql(origin);
+    const radiusKm = config.dispatch.radiiKm[config.dispatch.radiiKm.length - 1]!;
+    const [row] = await db
+      .select({
+        online: sql<number>`count(*)::int`,
+        nearestM: sql<number | null>`min(round(ST_Distance(${providers.liveLocation}, ${point})))::int`,
+      })
+      .from(providers)
+      .where(
+        and(
+          this.availableNow(),
+          inArray(providers.type, providerTypesForJob(job, issue)),
+          pricedFor(job, fuel),
+          sql`ST_DWithin(${providers.liveLocation}, ${point}, least(${radiusKm * 1000}, ${providers.serviceRadiusKm} * 1000))`,
+        ),
+      );
+    return { online: row?.online ?? 0, nearestM: row?.online ? (row.nearestM ?? null) : null };
+  }
+
+  async findCandidates(request: ServiceRequest, radiusKm: number, limit: number): Promise<Candidate[]> {
+    const { db } = this.ctx;
     const pickup = pointSql(request.pickup);
     const types = providerTypesForJob(request.job, request.issue);
-    const staleAfter = new Date(Date.now() - config.dispatch.providerStaleSeconds * 1000);
-    const assigned = sql.raw(ASSIGNED_REQUEST_STATUSES.map((s) => `'${s}'`).join(', '));
+    // A business the driver picked is measured from its premises; it is the only one asked.
+    const target = request.targetProviderId;
+    const measuredFrom = target ? providers.location : providers.liveLocation;
 
     return db
       .select({
         id: providers.id,
         ownerId: providers.ownerId,
-        distanceM: sql<number>`round(ST_Distance(${providers.liveLocation}, ${pickup}))::int`,
+        distanceM: sql<number>`round(ST_Distance(${measuredFrom}, ${pickup}))::int`,
+        location: providers.location,
         rates: providers.rates,
         fuelPrices: providers.fuelPrices,
       })
       .from(providers)
       .where(
         and(
-          eq(providers.status, 'approved'),
+          this.availableNow(),
           inArray(providers.type, types),
-          isNull(providers.billingOverdueSince),
           pricedFor(request.job, request.fuel ?? null),
-          eq(providers.isOnline, true),
-          eq(providers.offersMobileService, true),
-          gt(providers.lastSeenAt, staleAfter),
-          sql`ST_DWithin(${providers.liveLocation}, ${pickup}, least(${radiusKm * 1000}, ${providers.serviceRadiusKm} * 1000))`,
+          target
+            ? eq(providers.id, target)
+            : sql`ST_DWithin(${providers.liveLocation}, ${pickup}, least(${radiusKm * 1000}, ${providers.serviceRadiusKm} * 1000))`,
           sql`${providers.ownerId} <> ${request.customerId}`,
-          sql`not exists (select 1 from ${serviceRequests} r where r.provider_id = ${providers.id} and r.status in (${assigned}))`,
           // Providers who declined, let an offer lapse or pulled out are not asked again;
           // those whose offer was withdrawn because someone else took the job are.
           sql`not exists (select 1 from ${requestOffers} o where o.request_id = ${request.id} and o.provider_id = ${providers.id} and o.status <> 'withdrawn')`,
         ),
       )
-      .orderBy(sql`${providers.liveLocation} <-> ${pickup}`)
+      .orderBy(sql`${measuredFrom} <-> ${pickup}`)
       .limit(limit);
   }
 
@@ -145,17 +189,33 @@ export class Dispatcher {
     if ((pending?.n ?? 0) > 0) return true;
 
     const { radiiKm, batchSize, offerTtlSeconds } = config.dispatch;
+    if (request.targetProviderId) {
+      // The driver chose this business. If it cannot or will not take the job, say so at once.
+      const [target] = await this.findCandidates(request, 0, 1);
+      if (!target) {
+        await this.expire(request.id, 'The business you chose could not take the job', {
+          title: 'Choose another station',
+          body: 'The station you picked could not take your order. Pick another one nearby.',
+        });
+        return false;
+      }
+    }
+
     for (let round = request.dispatchRound; round < radiiKm.length; round++) {
       const candidates = await this.findCandidates(request, radiiKm[round]!, batchSize);
       if (candidates.length === 0) continue;
 
       const expiresAt = new Date(Date.now() + offerTtlSeconds * 1000);
-      const context = quoteContext({
-        service: request.service,
-        pickup: request.pickup,
-        dropoff: request.dropoff,
-        fuel: request.fuel ?? null,
-      });
+      const contextFor = (c: Candidate) =>
+        quoteContext(
+          {
+            service: request.service,
+            pickup: request.pickup,
+            dropoff: request.dropoff,
+            fuel: request.fuel ?? null,
+          },
+          c.location,
+        );
       const offers = await db.transaction(async (tx) => {
         await tx.update(serviceRequests).set({ dispatchRound: round }).where(eq(serviceRequests.id, request.id));
         await tx
@@ -175,7 +235,7 @@ export class Dispatcher {
               providerId: c.id,
               distanceM: c.distanceM,
               // Each provider is offered the job at their own price.
-              quote: quoteJob(request.job, c.rates, c.fuelPrices, context, request.currency),
+              quote: quoteJob(request.job, c.rates, c.fuelPrices, contextFor(c), request.currency),
               round,
               expiresAt,
             })),
@@ -247,28 +307,35 @@ export class Dispatcher {
     }
   }
 
-  private async expireStaleSearches() {
-    const { db, config, push } = this.ctx;
-    const cutoff = new Date(Date.now() - config.dispatch.searchTimeoutMinutes * 60_000);
-    const stale = await db
+  /** Ends a search that is still running. Does nothing if someone accepted in the meantime. */
+  async expire(requestId: string, note: string, message: { title: string; body: string }) {
+    const { db, push } = this.ctx;
+    const [r] = await db
       .update(serviceRequests)
       .set({ status: 'expired' })
-      .where(and(eq(serviceRequests.status, 'searching'), lt(serviceRequests.createdAt, cutoff)))
+      .where(and(eq(serviceRequests.id, requestId), eq(serviceRequests.status, 'searching')))
       .returning({ id: serviceRequests.id, customerId: serviceRequests.customerId });
+    if (!r) return;
+
+    await db.insert(requestEvents).values({ requestId: r.id, status: 'expired', actor: 'system', note });
+    await this.closePendingOffers(r.id, 'cancelled');
+    await this.hooks.expired(r.id);
+    await this.hooks.publish(r.id);
+    await push.notifyUsers([r.customerId], { ...message, data: { type: 'request', requestId: r.id } });
+  }
+
+  private async expireStaleSearches() {
+    const { db, config } = this.ctx;
+    const cutoff = new Date(Date.now() - config.dispatch.searchTimeoutMinutes * 60_000);
+    const stale = await db
+      .select({ id: serviceRequests.id })
+      .from(serviceRequests)
+      .where(and(eq(serviceRequests.status, 'searching'), lt(serviceRequests.createdAt, cutoff)));
 
     for (const r of stale) {
-      await db.insert(requestEvents).values({
-        requestId: r.id,
-        status: 'expired',
-        actor: 'system',
-        note: 'No provider accepted in time',
-      });
-      await this.closePendingOffers(r.id, 'cancelled');
-      await this.hooks.publish(r.id);
-      await push.notifyUsers([r.customerId], {
+      await this.expire(r.id, 'No provider accepted in time', {
         title: 'No one available right now',
         body: 'We could not find a provider nearby. Try again or call one from the list of trusted places.',
-        data: { type: 'request', requestId: r.id },
       });
     }
   }

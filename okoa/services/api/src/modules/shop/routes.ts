@@ -1,4 +1,4 @@
-import { cancelSchema, createOrderSchema, shopQuerySchema } from '@okoa/shared';
+import { cancelSchema, createOrderSchema, retryPaymentSchema, shopQuerySchema } from '@okoa/shared';
 import type { FastifyInstance } from 'fastify';
 import { parse } from '../../lib/errors';
 
@@ -37,5 +37,10 @@ export async function orderRoutes(app: FastifyInstance) {
   app.post<IdParams>('/:id/cancel', async (req) => {
     const body = parse(cancelSchema, req.body);
     return orders.cancelByCustomer(req.user.sub, req.params.id, body.reason ?? null);
+  });
+
+  app.post<IdParams>('/:id/pay', async (req) => {
+    const body = parse(retryPaymentSchema, req.body ?? {});
+    return orders.retryPayment(req.user.sub, req.params.id, body.phone);
   });
 }

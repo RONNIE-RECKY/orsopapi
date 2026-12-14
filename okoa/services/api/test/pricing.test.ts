@@ -12,21 +12,47 @@ beforeEach(() => resetDatabase(t.app));
 
 const pickup = { location: KAMPALA, address: 'Jinja Road' };
 
+async function billingOf(token: string) {
+  return (await call<BillingSummaryDTO>(t.app, { method: 'GET', url: '/v1/provider/billing', token })).body;
+}
+
 async function offers(token: string) {
   return (await call<OfferDTO[]>(t.app, { method: 'GET', url: '/v1/provider/offers', token })).body;
 }
 
-async function complete(token: string, id: string, finalAmount?: number) {
+async function startWork(token: string, id: string) {
   for (const status of ['en_route', 'arrived', 'in_progress'] as const) {
     const r = await call(t.app, { method: 'POST', url: `/v1/provider/jobs/${id}/status`, token, payload: { status } });
     expect(r.status).toBe(200);
   }
+}
+
+function bill(token: string, id: string, amount?: number) {
+  return call<ServiceRequestDTO>(t.app, {
+    method: 'POST',
+    url: `/v1/provider/jobs/${id}/bill`,
+    token,
+    payload: amount === undefined ? {} : { amount },
+  });
+}
+
+function finish(token: string, id: string) {
   return call<ServiceRequestDTO>(t.app, {
     method: 'POST',
     url: `/v1/provider/jobs/${id}/status`,
     token,
-    payload: finalAmount === undefined ? { status: 'completed' } : { status: 'completed', finalAmount },
+    payload: { status: 'completed' },
   });
+}
+
+/** Works the job through, bills it, takes cash and completes it. */
+async function complete(token: string, id: string, amount?: number) {
+  await startWork(token, id);
+  const billed = await bill(token, id, amount);
+  expect(billed.status).toBe(200);
+  const cash = await call(t.app, { method: 'POST', url: `/v1/provider/jobs/${id}/cash`, token });
+  expect(cash.status).toBe(200);
+  return finish(token, id);
 }
 
 describe('provider pricing', () => {
@@ -106,7 +132,7 @@ describe('provider pricing', () => {
     });
     expect(accepted.body.quote).toMatchObject({ mode: 'fixed', amount: 320_000 });
 
-    // Fixed jobs are charged at the locked price whatever is entered at completion.
+    // Fixed jobs are billed at the locked price whatever the provider enters.
     const done = await complete(priced.session.accessToken, created.body.id, 999_000);
     expect(done.status).toBe(200);
     expect(done.body.finalAmount).toBe(320_000);
@@ -134,7 +160,7 @@ describe('provider pricing', () => {
     });
   });
 
-  it('leaves a repair as an estimate until the provider enters the agreed total', async () => {
+  it('charges a repair on pairing and bills the price agreed on site', async () => {
     const mech = await seedProvider(t, {
       phone: '0700000121',
       type: 'mechanic',
@@ -150,27 +176,146 @@ describe('provider pricing', () => {
     });
     expect(request).toMatchObject({ job: 'repair', pricingMode: 'estimate' });
 
+    expect(request.customerFee).toMatchObject({ amount: 3_000, payment: null });
+
     const [offer] = await offers(mech.session.accessToken);
     expect(offer!.quote).toMatchObject({ mode: 'estimate', amount: 35_000 });
+    expect(offer!.pairingFee).toBe(5_000);
+    const accepted = await call<ServiceRequestDTO>(t.app, {
+      method: 'POST',
+      url: `/v1/provider/offers/${offer!.id}/accept`,
+      token: mech.session.accessToken,
+    });
+    expect(accepted.body.serviceFee).toBe(5_000);
+
+    // Both sides pay their service fee the moment they are paired.
+    const paired = await call<ServiceRequestDTO>(t.app, {
+      method: 'GET',
+      url: `/v1/requests/${request.id}`,
+      token: driver.accessToken,
+    });
+    expect(paired.body.customerFee).toMatchObject({ amount: 3_000, payment: { status: 'successful', amount: 3_000 } });
+    expect((await billingOf(mech.session.accessToken)).charges[0]).toMatchObject({
+      kind: 'service_fee',
+      amount: 5_000,
+      reference: request.code,
+    });
+
+    await startWork(mech.session.accessToken, request.id);
+    const unbilled = await finish(mech.session.accessToken, request.id);
+    expect(unbilled.status).toBe(409);
+    expect(unbilled.body).toMatchObject({ error: { code: 'not_billed' } });
+
+    const missing = await bill(mech.session.accessToken, request.id);
+    expect(missing.status).toBe(422);
+    expect(missing.body).toMatchObject({ error: { code: 'amount_required' } });
+
+    // The price can be corrected until the driver pays.
+    await bill(mech.session.accessToken, request.id, 200_000);
+    const billed = await bill(mech.session.accessToken, request.id, 185_000);
+    expect(billed.body.bill).toMatchObject({ amount: 185_000, method: null, paidAt: null });
+    expect(t.push.sent.at(-1)?.message.title).toBe('Your bill is ready');
+
+    const unpaid = await finish(mech.session.accessToken, request.id);
+    expect(unpaid.body).toMatchObject({ error: { code: 'not_paid' } });
+
+    const paid = await call<ServiceRequestDTO>(t.app, {
+      method: 'POST',
+      url: `/v1/requests/${request.id}/pay`,
+      token: driver.accessToken,
+      payload: { method: 'mobile_money' },
+    });
+    expect(paid.status).toBe(200);
+    expect(paid.body.bill).toMatchObject({ amount: 185_000, method: 'mobile_money' });
+    expect(paid.body.bill?.paidAt).not.toBeNull();
+    expect(paid.body.bill?.payment).toMatchObject({ status: 'successful', phone: '+256772200300' });
+
+    const rebill = await bill(mech.session.accessToken, request.id, 1_000);
+    expect(rebill.body).toMatchObject({ error: { code: 'already_paid' } });
+
+    const done = await finish(mech.session.accessToken, request.id);
+    expect(done.status).toBe(200);
+    expect(done.body.finalAmount).toBe(185_000);
+    // No percentage on top of the pairing fee.
+    expect(done.body.serviceFee).toBe(5_000);
+
+    // Okoa holds the money paid in the app and owes it to the mechanic, less the fee.
+    const billing = await billingOf(mech.session.accessToken);
+    expect(billing.balance).toBe(5_000 - 185_000);
+    expect(billing.charges[0]).toMatchObject({ kind: 'collection', amount: -185_000 });
+  });
+
+  it('refunds the driver’s service fee when nobody is paired', async () => {
+    await seedProvider(t, { phone: '0700000141', type: 'mechanic', ...north(1), rates: { callout: 35_000 } });
+    const driver = await signIn(t, '0772200500');
+    const { body: request } = await call<ServiceRequestDTO>(t.app, {
+      method: 'POST',
+      url: '/v1/requests',
+      token: driver.accessToken,
+      payload: { service: 'mechanic', issue: 'overheating', pickup },
+    });
+    // Nothing is taken while searching, so cancelling now costs nothing.
+    const cancelled = await call<ServiceRequestDTO>(t.app, {
+      method: 'POST',
+      url: `/v1/requests/${request.id}/cancel`,
+      token: driver.accessToken,
+      payload: {},
+    });
+    expect(cancelled.body.customerFee?.payment).toBeNull();
+  });
+
+  it('lets the driver retry a declined service fee from another number', async () => {
+    const mech = await seedProvider(t, {
+      phone: '0700000151',
+      type: 'mechanic',
+      ...north(1),
+      rates: { callout: 35_000 },
+    });
+    // The sandbox declines numbers ending in 000000.
+    const driver = await signIn(t, '0772000000');
+    const { body: request } = await call<ServiceRequestDTO>(t.app, {
+      method: 'POST',
+      url: '/v1/requests',
+      token: driver.accessToken,
+      payload: { service: 'mechanic', issue: 'overheating', pickup },
+    });
+    const [offer] = await offers(mech.session.accessToken);
     await call(t.app, {
       method: 'POST',
       url: `/v1/provider/offers/${offer!.id}/accept`,
       token: mech.session.accessToken,
     });
 
-    const missing = await complete(mech.session.accessToken, request.id);
-    expect(missing.status).toBe(422);
-    expect(missing.body).toMatchObject({ error: { code: 'amount_required' } });
-
-    const done = await call<ServiceRequestDTO>(t.app, {
-      method: 'POST',
-      url: `/v1/provider/jobs/${request.id}/status`,
-      token: mech.session.accessToken,
-      payload: { status: 'completed', finalAmount: 185_000 },
+    const declined = await call<ServiceRequestDTO>(t.app, {
+      method: 'GET',
+      url: `/v1/requests/${request.id}`,
+      token: driver.accessToken,
     });
-    expect(done.status).toBe(200);
-    expect(done.body.finalAmount).toBe(185_000);
-    expect(done.body.serviceFee).toBe(18_500);
+    expect(declined.body.customerFee?.payment).toMatchObject({ status: 'failed' });
+    expect(declined.body.customerFee?.payment?.failureReason).toBeTruthy();
+
+    const retried = await call<ServiceRequestDTO>(t.app, {
+      method: 'POST',
+      url: `/v1/requests/${request.id}/service-fee`,
+      token: driver.accessToken,
+      payload: { phone: '0772200600' },
+    });
+    expect(retried.status).toBe(200);
+    expect(retried.body.customerFee?.payment).toMatchObject({ status: 'successful', phone: '+256772200600' });
+
+    // A paired job the driver cancels keeps the fee: the mechanic already set out.
+    await call(t.app, {
+      method: 'POST',
+      url: `/v1/requests/${request.id}/cancel`,
+      token: driver.accessToken,
+      payload: {},
+    });
+    const after = await call<ServiceRequestDTO>(t.app, {
+      method: 'GET',
+      url: `/v1/requests/${request.id}`,
+      token: driver.accessToken,
+    });
+    expect(after.body.customerFee?.payment?.status).toBe('successful');
   });
 
   it('charges fuel at the station’s pump price and takes its fee on delivery only', async () => {

@@ -14,6 +14,7 @@ attachSocketServer(app);
 app.services.requests.dispatcher.start();
 app.services.billing.start();
 app.services.orders.start();
+app.services.payments.start();
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');

@@ -116,11 +116,29 @@ describe('dispatch', () => {
     });
     expect(lateCancel.status).toBe(409);
 
+    await call(t.app, {
+      method: 'POST',
+      url: `/v1/provider/jobs/${request.id}/bill`,
+      token: mech.session.accessToken,
+      payload: { amount: 45_000 },
+    });
+    const cash = await call<ServiceRequestDTO>(t.app, {
+      method: 'POST',
+      url: `/v1/requests/${request.id}/pay`,
+      token: driver.accessToken,
+      payload: { method: 'cash' },
+    });
+    expect(cash.body.bill).toMatchObject({ amount: 45_000, method: 'cash', paidAt: null });
+    await call(t.app, {
+      method: 'POST',
+      url: `/v1/provider/jobs/${request.id}/cash`,
+      token: mech.session.accessToken,
+    });
     const done = await call<ServiceRequestDTO>(t.app, {
       method: 'POST',
       url: `/v1/provider/jobs/${request.id}/status`,
       token: mech.session.accessToken,
-      payload: { status: 'completed', finalAmount: 45_000 },
+      payload: { status: 'completed' },
     });
     expect(done.body.status).toBe('completed');
     expect(done.body.finalAmount).toBe(45_000);

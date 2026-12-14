@@ -4,7 +4,9 @@ import {
   distanceMeters,
   formatMoney,
   OPEN_ORDER_STATUSES,
+  ORDER_PAYMENT_WINDOW_MINUTES,
   serviceFee,
+  SHOP_OPEN_ORDER_STATUSES,
   type AdminOrderRowDTO,
   type CreateOrderInput,
   type OrderDTO,
@@ -13,13 +15,14 @@ import {
   type OrderStatusInput,
   type Paginated,
 } from '@okoa/shared';
-import { and, count, desc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { AppContext } from '../../context';
-import { catalogItems, orders, providers, users, type Order } from '../../db/schema';
+import { catalogItems, orders, providers, users, type MobilePayment, type Order } from '../../db/schema';
 import { orderCode } from '../../lib/crypto';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { isUniqueViolation } from '../../lib/pg';
 import type { BillingService } from '../billing/service';
+import type { PaymentService } from '../payments/service';
 import { photoUrl, ratesOf, toProviderSummary } from '../providers/mappers';
 
 type Viewer = 'customer' | 'provider' | 'admin';
@@ -41,9 +44,20 @@ const CUSTOMER_MESSAGES: Partial<Record<OrderStatus, (o: Order, shop: string) =>
   completed: (o, shop) => ({ title: 'Order completed', body: `Thanks for ordering from ${shop}.` }),
   declined: (o, shop) => ({
     title: 'Order declined',
-    body: `${shop} could not take ${o.code}${o.reason ? `: ${o.reason}` : '.'}`,
+    body: `${shop} could not take ${o.code}${o.reason ? `: ${o.reason}` : '.'}${paidInApp(o) ? ' Your payment will be refunded.' : ''}`,
   }),
 };
+
+function paidInApp(o: Order) {
+  return o.paymentMethod === 'mobile_money' && o.paidAt !== null;
+}
+
+/** Orders paid with mobile money only reach the shop once the money is in. */
+function reachedShop(o: Order) {
+  return o.paymentMethod === 'cash' || o.paidAt !== null;
+}
+
+const shopCanSee = or(eq(orders.paymentMethod, 'cash'), isNotNull(orders.paidAt));
 
 export function orderSummary(lines: OrderLineDTO[]) {
   const [first, ...rest] = lines;
@@ -58,7 +72,15 @@ export class OrderService {
   constructor(
     private readonly ctx: AppContext,
     private readonly billing: BillingService,
-  ) {}
+    private readonly payments: PaymentService,
+  ) {
+    payments.on('order', {
+      onSuccess: (payment) => this.onPaid(payment),
+      onFailure: async (payment) => {
+        if (payment.orderId) await this.publish(await this.load(payment.orderId));
+      },
+    });
+  }
 
   private async load(id: string) {
     const order = await this.ctx.db.query.orders.findFirst({ where: eq(orders.id, id) });
@@ -73,6 +95,10 @@ export class OrderService {
       viewer === 'customer' ? null : db.query.users.findFirst({ where: eq(users.id, o.customerId) }),
     ]);
     if (!provider) throw notFound('Shop');
+    const payment =
+      viewer !== 'provider' && o.paymentMethod === 'mobile_money'
+        ? await this.payments.latest({ orderId: o.id })
+        : null;
 
     return {
       id: o.id,
@@ -94,6 +120,9 @@ export class OrderService {
       },
       customer: customer ? { name: customer.fullName, phone: customer.phone } : null,
       serviceFee: viewer === 'customer' ? null : o.serviceFee,
+      paymentMethod: o.paymentMethod,
+      paidAt: o.paidAt?.toISOString() ?? null,
+      payment: payment ? this.payments.dto(payment) : null,
       reason: o.reason,
       createdAt: o.createdAt.toISOString(),
       acceptedAt: o.acceptedAt?.toISOString() ?? null,
@@ -105,13 +134,62 @@ export class OrderService {
   private async publish(o: Order) {
     const { realtime } = this.ctx;
     realtime.toUser(o.customerId, 'order:updated', await this.toDTO(o, 'customer'));
-    realtime.toProvider(o.providerId, 'order:updated', await this.toDTO(o, 'provider'));
+    if (reachedShop(o)) realtime.toProvider(o.providerId, 'order:updated', await this.toDTO(o, 'provider'));
+  }
+
+  private async notifyShop(o: Order) {
+    const provider = await this.ctx.db.query.providers.findFirst({ where: eq(providers.id, o.providerId) });
+    if (!provider) return;
+    await this.ctx.push.notifyUsers([provider.ownerId], {
+      title: 'New order',
+      body: `${orderSummary(o.lines)} · ${formatMoney(o.total, o.currency)}${paidInApp(o) ? ' · paid' : ''}`,
+      data: { type: 'order', orderId: o.id },
+      channelId: 'jobs',
+    });
+  }
+
+  private async refundIfPaid(o: Order, why: string) {
+    if (!paidInApp(o)) return;
+    const payment = await this.payments.latest({ orderId: o.id });
+    if (payment) await this.payments.refund(payment, why);
+  }
+
+  /** The driver approved the payment: the order now goes to the shop. */
+  private async onPaid(payment: MobilePayment) {
+    if (!payment.orderId) return;
+    const [placed] = await this.ctx.db
+      .update(orders)
+      .set({ status: 'placed', paidAt: payment.completedAt ?? new Date() })
+      .where(
+        and(eq(orders.id, payment.orderId), eq(orders.status, 'awaiting_payment'), eq(orders.total, payment.amount)),
+      )
+      .returning();
+    if (!placed) {
+      // The order was cancelled or timed out while the driver was approving.
+      await this.payments.refund(payment, 'order no longer awaiting payment');
+      await this.publish(await this.load(payment.orderId));
+      return;
+    }
+    await this.publish(placed);
+    await this.notifyShop(placed);
+  }
+
+  private async requestPayment(o: Order, phone?: string | null) {
+    return this.payments.request({
+      userId: o.customerId,
+      purpose: 'order',
+      amount: o.total,
+      phone: await this.payments.payerPhone(o.customerId, phone),
+      description: `Okoa order ${o.code}`,
+      orderId: o.id,
+      providerId: o.providerId,
+    });
   }
 
   /* ---------- Customer ---------- */
 
   async create(customerId: string, input: CreateOrderInput): Promise<OrderDTO> {
-    const { db, config, push } = this.ctx;
+    const { db, config } = this.ctx;
     const ids = input.lines.map((l) => l.itemId);
     if (new Set(ids).size !== ids.length) {
       throw new AppError(422, 'duplicate_items', 'Each item can only appear once in an order');
@@ -133,8 +211,12 @@ export class OrderService {
       throw conflict('shop_unavailable', 'This shop is not taking orders right now');
     }
     if (provider.ownerId === customerId) throw conflict('own_shop', 'You cannot order from your own shop');
+    if (input.payment === 'mobile_money' && !this.payments.inApp) {
+      throw conflict('payments_unavailable', 'Paying in the app is not available yet. Choose to pay in cash.');
+    }
+    const phone = input.payment === 'mobile_money' ? await this.payments.payerPhone(customerId, input.phone) : null;
 
-    const lines: OrderLineDTO[] = input.lines.map(({ itemId, quantity }) => {
+    const lines: OrderLineDTO[] = input.lines.map(({ itemId, quantity, fitting }) => {
       const item = items.find((i) => i.id === itemId)!;
       if (item.stock !== null && item.stock < quantity) {
         throw conflict(
@@ -142,13 +224,18 @@ export class OrderService {
           item.stock === 0 ? `${item.name} is out of stock` : `Only ${item.stock} of ${item.name} left`,
         );
       }
+      if (fitting && item.fittingPrice === null) {
+        throw new AppError(422, 'no_fitting', `${provider.businessName} does not fit ${item.name}`);
+      }
+      const fittingPrice = fitting ? item.fittingPrice : null;
       return {
         itemId,
         name: item.name,
         kind: item.kind,
         unitPrice: item.price,
         quantity,
-        total: item.price * quantity,
+        fitting: fittingPrice,
+        total: (item.price + (fittingPrice ?? 0)) * quantity,
       };
     });
 
@@ -179,6 +266,8 @@ export class OrderService {
             deliveryFee,
             total: subtotal + deliveryFee,
             currency: config.billing.currency,
+            status: input.payment === 'mobile_money' ? 'awaiting_payment' : 'placed',
+            paymentMethod: input.payment,
             notes: input.notes ?? null,
             deliveryLocation: input.fulfilment === 'delivery' ? input.delivery!.location : null,
             deliveryAddress: input.fulfilment === 'delivery' ? (input.delivery!.address ?? null) : null,
@@ -191,14 +280,24 @@ export class OrderService {
     }
     if (!created) throw new Error('Could not allocate an order code');
 
+    if (created.status === 'awaiting_payment') {
+      // A failed first attempt leaves the order waiting; the driver can try again.
+      await this.requestPayment(created, phone);
+      return this.toDTO(await this.load(created.id), 'customer');
+    }
     await this.publish(created);
-    await push.notifyUsers([provider.ownerId], {
-      title: 'New order',
-      body: `${orderSummary(lines)} · ${formatMoney(created.total, created.currency)}`,
-      data: { type: 'order', orderId: created.id },
-      channelId: 'jobs',
-    });
+    await this.notifyShop(created);
     return this.toDTO(created, 'customer');
+  }
+
+  async retryPayment(customerId: string, id: string, phone?: string | null) {
+    const order = await this.load(id);
+    if (order.customerId !== customerId) throw notFound('Order');
+    if (order.status !== 'awaiting_payment') {
+      throw conflict('not_awaiting_payment', 'This order is not waiting for a payment');
+    }
+    await this.requestPayment(order, phone);
+    return this.toDTO(await this.load(id), 'customer');
   }
 
   async listForCustomer(customerId: string, scope: 'open' | 'history') {
@@ -233,11 +332,13 @@ export class OrderService {
     const [updated] = await this.ctx.db
       .update(orders)
       .set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: 'customer', reason })
-      .where(and(eq(orders.id, id), inArray(orders.status, ['placed', 'accepted'])))
+      .where(and(eq(orders.id, id), inArray(orders.status, ['awaiting_payment', 'placed', 'accepted'])))
       .returning();
     if (!updated) throw conflict('stale_status', 'This order has already moved on');
 
+    await this.refundIfPaid(updated, 'cancelled by the customer');
     await this.publish(updated);
+    if (order.status === 'awaiting_payment') return this.toDTO(updated, 'customer');
     const provider = await this.ctx.db.query.providers.findFirst({ where: eq(providers.id, updated.providerId) });
     if (provider) {
       await this.ctx.push.notifyUsers([provider.ownerId], {
@@ -258,8 +359,9 @@ export class OrderService {
       .where(
         and(
           eq(orders.providerId, providerId),
+          shopCanSee,
           scope === 'open'
-            ? inArray(orders.status, OPEN_ORDER_STATUSES)
+            ? inArray(orders.status, SHOP_OPEN_ORDER_STATUSES)
             : notInArray(orders.status, OPEN_ORDER_STATUSES),
         ),
       )
@@ -270,7 +372,7 @@ export class OrderService {
 
   async getForProvider(providerId: string, id: string) {
     const order = await this.load(id);
-    if (order.providerId !== providerId) throw notFound('Order');
+    if (order.providerId !== providerId || !reachedShop(order)) throw notFound('Order');
     return this.toDTO(order, 'provider');
   }
 
@@ -317,11 +419,20 @@ export class OrderService {
           amount: fee,
           description: `Service fee, shop order ${order.code}`,
         });
+        if (paidInApp(order)) {
+          await this.billing.creditCollection(tx, {
+            providerId,
+            orderId: id,
+            amount: order.total,
+            description: `Paid in the app, shop order ${order.code}`,
+          });
+        }
       }
       return row;
     });
     if (!updated) throw conflict('stale_status', 'This order was updated elsewhere. Refresh and try again.');
 
+    if (to === 'declined') await this.refundIfPaid(updated, 'declined by the shop');
     await this.publish(updated);
     const message = CUSTOMER_MESSAGES[to];
     if (message) {
@@ -346,23 +457,41 @@ export class OrderService {
         cancelledBy: 'system',
         reason: 'The shop did not respond in time',
       })
-      .where(and(eq(orders.status, 'placed'), lt(orders.createdAt, cutoff)))
+      .where(and(eq(orders.status, 'placed'), lt(sql`coalesce(${orders.paidAt}, ${orders.createdAt})`, cutoff)))
       .returning();
     for (const o of expired) {
+      await this.refundIfPaid(o, 'the shop did not respond');
       await this.publish(o);
       await this.ctx.push.notifyUsers([o.customerId], {
         title: 'Order cancelled',
-        body: `The shop did not confirm ${o.code} in time. Try another shop nearby.`,
+        body: `The shop did not confirm ${o.code} in time.${paidInApp(o) ? ' Your payment will be refunded.' : ''} Try another shop nearby.`,
         data: { type: 'order', orderId: o.id },
       });
     }
     return expired.length;
   }
 
+  /** Orders whose payment was never approved are dropped; the shop never saw them. */
+  async expireUnpaid(now = new Date()) {
+    const cutoff = new Date(now.getTime() - ORDER_PAYMENT_WINDOW_MINUTES * 60_000);
+    const expired = await this.ctx.db
+      .update(orders)
+      .set({ status: 'cancelled', cancelledAt: now, cancelledBy: 'system', reason: 'The payment was not completed' })
+      .where(and(eq(orders.status, 'awaiting_payment'), lt(orders.createdAt, cutoff)))
+      .returning();
+    for (const o of expired) await this.publish(o);
+    return expired.length;
+  }
+
+  async sweep(now = new Date()) {
+    await this.expireUnpaid(now);
+    await this.expireUnanswered(now);
+  }
+
   start(intervalMs = 5 * 60_000) {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      this.expireUnanswered().catch((err) => this.ctx.log.error({ err }, 'order sweep failed'));
+      this.sweep().catch((err) => this.ctx.log.error({ err }, 'order sweep failed'));
     }, intervalMs);
     this.timer.unref();
   }
@@ -404,6 +533,8 @@ export class OrderService {
         summary: orderSummary(o.lines),
         total: o.total,
         serviceFee: o.serviceFee,
+        paymentMethod: o.paymentMethod,
+        paidAt: o.paidAt?.toISOString() ?? null,
         createdAt: o.createdAt.toISOString(),
       })),
       total: total?.n ?? 0,

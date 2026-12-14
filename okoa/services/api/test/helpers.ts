@@ -20,6 +20,7 @@ import { hashPassword } from '../src/lib/crypto';
 import { NoopPushNotifier } from '../src/lib/push';
 import type { SmsSender } from '../src/lib/sms';
 import { LocalStorage } from '../src/lib/storage';
+import type { GatewayOutcome, PaymentGateway, PaymentRequest, PendingPayment } from '../src/modules/payments/gateway';
 import { RealtimeHub } from '../src/realtime/hub';
 
 export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgres://okoa:okoa@localhost:5432/okoa_test';
@@ -43,7 +44,34 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function createTestApp(env: Record<string, string> = {}): Promise<TestApp> {
+/** A gateway whose payments stay pending until a test decides how they end. */
+export class ScriptedGateway implements PaymentGateway {
+  readonly name = 'scripted';
+  readonly requests: PaymentRequest[] = [];
+  private readonly outcomes = new Map<string, GatewayOutcome>();
+  private count = 0;
+
+  async requestToPay(request: PaymentRequest) {
+    this.requests.push(request);
+    return { externalRef: `ext_${++this.count}`, outcome: { status: 'pending' } as const };
+  }
+
+  async check(payment: PendingPayment) {
+    return this.outcomes.get(payment.externalRef) ?? { status: 'pending' };
+  }
+
+  /** Decides every payment asked for so far that is still undecided. */
+  settleAll(outcome: GatewayOutcome) {
+    for (let i = 1; i <= this.count; i++) {
+      if (!this.outcomes.has(`ext_${i}`)) this.outcomes.set(`ext_${i}`, outcome);
+    }
+  }
+}
+
+export async function createTestApp(
+  env: Record<string, string> = {},
+  opts: { paymentGateway?: PaymentGateway } = {},
+): Promise<TestApp> {
   const config = loadConfig({
     NODE_ENV: 'test',
     DATABASE_URL: TEST_DATABASE_URL,
@@ -66,6 +94,7 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<T
     push,
     sms,
     storage: new LocalStorage(dir, config.publicUrl, config.jwtSecret),
+    paymentGateway: opts.paymentGateway,
   });
   await app.ready();
   return {
@@ -83,7 +112,7 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<T
 
 export async function resetDatabase(app: FastifyInstance) {
   await app.ctx.db.execute(sql`
-    truncate table audit_logs, billing_payments, billing_charges, orders, catalog_items, ratings,
+    truncate table audit_logs, mobile_payments, billing_payments, billing_charges, orders, catalog_items, ratings,
       request_events, request_offers, service_requests, provider_documents, providers, push_tokens,
       vehicles, sessions, otp_codes, staff, users
     restart identity cascade
@@ -139,6 +168,7 @@ export async function seedProvider(
     name?: string;
     rates?: RateCard;
     fuelPrices?: FuelPrices;
+    offersMobileService?: boolean;
   },
 ) {
   const session = await signIn(t, opts.phone, opts.name ?? 'Provider Owner');
@@ -158,6 +188,7 @@ export async function seedProvider(
       services: ['Diagnostics'],
       rates: opts.rates ?? typicalRatesFor(opts.type),
       fuelPrices: opts.fuelPrices ?? (opts.type === 'fuel_station' ? TYPICAL_FUEL_PRICES : null),
+      offersMobileService: opts.offersMobileService ?? true,
     })
     .returning();
   return { session, provider: provider! };

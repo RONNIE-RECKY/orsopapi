@@ -16,6 +16,9 @@ import { AuthService } from './modules/auth/service';
 import { BillingService } from './modules/billing/service';
 import authRoutes from './modules/auth/routes';
 import meRoutes from './modules/me/routes';
+import type { PaymentGateway } from './modules/payments/gateway';
+import paymentRoutes from './modules/payments/routes';
+import { PaymentService } from './modules/payments/service';
 import placeRoutes from './modules/places/routes';
 import { ProviderService } from './modules/providers/service';
 import providerRoutes from './modules/providers/routes';
@@ -33,6 +36,7 @@ export interface Services {
   providers: ProviderService;
   requests: RequestService;
   billing: BillingService;
+  payments: PaymentService;
   catalog: CatalogService;
   orders: OrderService;
   admin: AdminService;
@@ -53,6 +57,7 @@ export interface BuildOptions {
   sms?: SmsSender;
   push?: PushNotifier;
   realtime?: RealtimeHub;
+  paymentGateway?: PaymentGateway;
 }
 
 export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
@@ -102,13 +107,15 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   });
 
   const auth = new AuthService(ctx, (payload) => app.jwt.sign(payload));
-  const billing = new BillingService(ctx);
-  const orders = new OrderService(ctx, billing);
+  const payments = new PaymentService(ctx, opts.paymentGateway);
+  const billing = new BillingService(ctx, payments);
+  const orders = new OrderService(ctx, billing, payments);
   const services: Services = {
     auth,
     providers: new ProviderService(ctx),
-    requests: new RequestService(ctx, billing),
+    requests: new RequestService(ctx, billing, payments),
     billing,
+    payments,
     catalog: new CatalogService(ctx),
     orders,
     admin: new AdminService(ctx, auth, billing, orders),
@@ -147,6 +154,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(requestRoutes, { prefix: '/v1/requests' });
   await app.register(shopRoutes, { prefix: '/v1/shop' });
   await app.register(orderRoutes, { prefix: '/v1/orders' });
+  await app.register(paymentRoutes, { prefix: '/v1/payments' });
   await app.register(providerRoutes, { prefix: '/v1/provider' });
   await app.register(adminRoutes, { prefix: '/v1/admin' });
   await app.register(localUploadRoutes, { prefix: '/uploads/local' });
@@ -155,6 +163,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
     services.requests.dispatcher.stop();
     services.billing.stop();
     services.orders.stop();
+    services.payments.stop();
     await pool?.end();
   });
 

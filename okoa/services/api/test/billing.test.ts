@@ -1,6 +1,7 @@
 import type {
   AdminBillingOverviewDTO,
   AdminBillingRowDTO,
+  BillingPayResultDTO,
   BillingSummaryDTO,
   LiveMapDTO,
   Paginated,
@@ -104,15 +105,16 @@ describe('partner billing', () => {
     expect(request.estimate?.sampleSize).toBe(0);
 
     // Paying from the app (sandbox driver) clears the block straight away.
-    const paid = await call<BillingSummaryDTO>(t.app, {
+    const paid = await call<BillingPayResultDTO>(t.app, {
       method: 'POST',
       url: '/v1/provider/billing/pay',
       token: session.accessToken,
       payload: { amount: 50_000, phone: '0700000411' },
     });
     expect(paid.status).toBe(200);
-    expect(paid.body).toMatchObject({ balance: 0, standing: 'active' });
-    expect(paid.body.payments[0]).toMatchObject({ status: 'confirmed', method: 'mobile_money' });
+    expect(paid.body.payment).toMatchObject({ status: 'successful', amount: 50_000 });
+    expect(paid.body.billing).toMatchObject({ balance: 0, standing: 'active' });
+    expect(paid.body.billing.payments[0]).toMatchObject({ status: 'confirmed', method: 'mobile_money' });
     expect((await goOnline(session.accessToken)).status).toBe(200);
   });
 
@@ -170,15 +172,16 @@ describe('partner billing', () => {
         .insert(billingCharges)
         .values({ providerId: provider.id, kind: 'service_fee', amount: 9_000, description: 'Service fee' });
 
-      const pending = await call<BillingSummaryDTO>(manual.app, {
+      const { body: pending } = await call<BillingPayResultDTO>(manual.app, {
         method: 'POST',
         url: '/v1/provider/billing/pay',
         token: session.accessToken,
         payload: { amount: 9_000, phone: '0700000431' },
       });
-      expect(pending.body.balance).toBe(9_000);
-      expect(pending.body.instructions).toMatchObject({ mode: 'manual', merchantCode: '123456' });
-      expect(pending.body.payments[0]!.status).toBe('pending');
+      expect(pending.payment).toBeNull();
+      expect(pending.billing.balance).toBe(9_000);
+      expect(pending.billing.instructions).toMatchObject({ mode: 'manual', merchantCode: '123456' });
+      expect(pending.billing.payments[0]!.status).toBe('pending');
 
       const overview = await call<AdminBillingOverviewDTO>(manual.app, {
         method: 'GET',
@@ -189,7 +192,7 @@ describe('partner billing', () => {
 
       const confirmed = await call<BillingSummaryDTO>(manual.app, {
         method: 'POST',
-        url: `/v1/admin/billing/payments/${pending.body.payments[0]!.id}/decision`,
+        url: `/v1/admin/billing/payments/${pending.billing.payments[0]!.id}/decision`,
         token: staff,
         payload: { decision: 'confirm' },
       });
@@ -197,7 +200,7 @@ describe('partner billing', () => {
 
       const again = await call(manual.app, {
         method: 'POST',
-        url: `/v1/admin/billing/payments/${pending.body.payments[0]!.id}/decision`,
+        url: `/v1/admin/billing/payments/${pending.billing.payments[0]!.id}/decision`,
         token: staff,
         payload: { decision: 'fail', note: 'Duplicate' },
       });

@@ -6,12 +6,15 @@ import {
   type AdminBillingOverviewDTO,
   type AdminBillingRowDTO,
   type AdminPaymentInput,
+  type AdminPayoutInput,
+  type BillingPayResultDTO,
   type BillingPlanDTO,
   type BillingStanding,
   type BillingSummaryDTO,
   type ChargeDTO,
   type Paginated,
   type PaymentDTO,
+  type PayoutDueDTO,
 } from '@okoa/shared';
 import { and, count, desc, eq, gte, ilike, inArray, isNotNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { AppContext } from '../../context';
@@ -31,6 +34,7 @@ import {
 import { paymentReference } from '../../lib/crypto';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { startOfMonth } from '../../lib/time';
+import type { PaymentService } from '../payments/service';
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 export type Executor = Database | Transaction;
@@ -60,7 +64,28 @@ export class BillingService {
   private readonly chargedSql = sql<number>`(select coalesce(sum(c.amount), 0) from ${billingCharges} c where c.provider_id = ${providers.id})`;
   private readonly paidSql = sql<number>`(select coalesce(sum(y.amount), 0) from ${billingPayments} y where y.provider_id = ${providers.id} and y.status = 'confirmed')`;
 
-  constructor(private readonly ctx: AppContext) {}
+  constructor(
+    private readonly ctx: AppContext,
+    private readonly payments: PaymentService,
+  ) {
+    payments.on('partner_billing', {
+      onSuccess: async (payment) => {
+        if (!payment.providerId) return;
+        await this.ctx.db.insert(billingPayments).values({
+          providerId: payment.providerId,
+          amount: payment.amount,
+          currency: payment.currency,
+          method: 'mobile_money',
+          status: 'confirmed',
+          reference: payment.reference,
+          phone: payment.phone,
+          note: payment.gateway === 'sandbox' ? 'Sandbox payment, no money moved' : null,
+          confirmedAt: new Date(),
+        });
+        await this.refreshStanding(payment.providerId);
+      },
+    });
+  }
 
   plan(): BillingPlanDTO {
     const b = this.ctx.config.billing;
@@ -69,6 +94,8 @@ export class BillingService {
       monthlyFee: b.monthlyFee,
       serviceFeePercent: b.serviceFeePercent,
       orderFeePercent: b.orderFeePercent,
+      pairingFee: b.pairingFee,
+      customerServiceFee: b.customerServiceFee,
       trialDays: b.trialDays,
       graceDays: b.graceDays,
     };
@@ -90,6 +117,20 @@ export class BillingService {
     await db
       .insert(billingCharges)
       .values({ kind: 'service_fee', currency: this.ctx.config.billing.currency, ...input })
+      .onConflictDoNothing();
+  }
+
+  /** Money a driver paid in the app for this partner's work, held by Okoa until the next payout. */
+  async creditCollection(db: Executor, input: ServiceFeeInput) {
+    if (input.amount <= 0) return;
+    await db
+      .insert(billingCharges)
+      .values({
+        ...input,
+        kind: 'collection',
+        amount: -input.amount,
+        currency: this.ctx.config.billing.currency,
+      })
       .onConflictDoNothing();
   }
 
@@ -192,10 +233,13 @@ export class BillingService {
       feesThisMonth: charges
         .filter((c) => c.kind === 'service_fee' && c.createdAt >= monthStart)
         .reduce((sum, c) => sum + c.amount, 0),
+      collectedThisMonth: -charges
+        .filter((c) => c.kind === 'collection' && c.createdAt >= monthStart)
+        .reduce((sum, c) => sum + c.amount, 0),
       charges: recent.map(charge),
       payments: payments.slice(0, 20).map((p) => this.paymentDTO(p)),
       instructions: {
-        mode: this.ctx.config.payments.driver,
+        mode: this.ctx.config.payments.driver === 'mtn_momo' ? 'mobile_money' : this.ctx.config.payments.driver,
         merchantCode: this.ctx.config.payments.merchantCode,
         accountReference: this.accountReference(provider.id),
       },
@@ -310,27 +354,36 @@ export class BillingService {
   /* ---------- Payments ---------- */
 
   /**
-   * A partner paying from the app. The sandbox driver confirms at once; the
-   * manual driver records the intent and waits for finance to match the money.
+   * A partner paying their Okoa bill from the app. With in-app payments they
+   * approve a prompt on their phone; with manual payments the intent is
+   * recorded and finance matches the money when it arrives.
    */
-  async pay(provider: Provider, amount: number, phone: string) {
+  async pay(provider: Provider, amount: number, phone: string): Promise<BillingPayResultDTO> {
     const normalized = normalizePhone(phone);
     if (!normalized) throw new AppError(422, 'invalid_phone', 'Enter the mobile money number you are paying from');
-    const sandbox = this.ctx.config.payments.driver === 'sandbox';
 
-    await this.ctx.db.insert(billingPayments).values({
-      providerId: provider.id,
+    if (this.ctx.config.payments.driver === 'manual') {
+      await this.ctx.db.insert(billingPayments).values({
+        providerId: provider.id,
+        amount,
+        currency: this.ctx.config.billing.currency,
+        method: 'mobile_money',
+        status: 'pending',
+        reference: paymentReference(),
+        phone: normalized,
+      });
+      return { billing: await this.summaryFor(provider.id), payment: null };
+    }
+
+    const payment = await this.payments.request({
+      userId: provider.ownerId,
+      purpose: 'partner_billing',
       amount,
-      currency: this.ctx.config.billing.currency,
-      method: 'mobile_money',
-      status: sandbox ? 'confirmed' : 'pending',
-      reference: paymentReference(),
       phone: normalized,
-      note: sandbox ? 'Sandbox payment, no money moved' : null,
-      confirmedAt: sandbox ? new Date() : null,
+      description: `Okoa bill, ${this.accountReference(provider.id)}`,
+      providerId: provider.id,
     });
-    if (sandbox) await this.refreshStanding(provider.id);
-    return this.summaryFor(provider.id);
+    return { billing: await this.summaryFor(provider.id), payment: this.payments.dto(payment) };
   }
 
   private async loadProvider(id: string) {
@@ -404,6 +457,42 @@ export class BillingService {
     return this.summaryFor(payment.providerId);
   }
 
+  /** Money finance sent to a partner from what drivers paid them in the app. */
+  async recordPayout(staffId: string, providerId: string, input: AdminPayoutInput) {
+    const provider = await this.loadProvider(providerId);
+    const { charges, payments } = await this.ledger(providerId);
+    const { balance } = this.assess(provider, charges, payments);
+    if (input.amount > -balance) {
+      throw new AppError(
+        422,
+        'payout_too_large',
+        balance < 0
+          ? `Okoa owes this partner ${formatMoney(-balance, this.ctx.config.billing.currency)}. Pay out no more than that.`
+          : 'Okoa does not owe this partner anything',
+      );
+    }
+    await this.ctx.db.transaction(async (tx) => {
+      await tx.insert(billingCharges).values({
+        providerId,
+        kind: 'payout',
+        amount: input.amount,
+        currency: this.ctx.config.billing.currency,
+        description: `Payout by ${input.method.replace('_', ' ')}, ref. ${input.reference}`,
+        createdBy: staffId,
+      });
+      await tx.insert(auditLogs).values({
+        staffId,
+        action: 'billing.payout_recorded',
+        entityType: 'provider',
+        entityId: providerId,
+        note: input.note ?? null,
+        meta: { amount: input.amount, method: input.method, reference: input.reference },
+      });
+    });
+    await this.refreshStanding(providerId);
+    return this.summaryFor(providerId);
+  }
+
   /** Credits (negative) or one-off charges entered by an admin, e.g. to waive a fee. */
   async adjust(staffId: string, providerId: string, amount: number, description: string) {
     await this.loadProvider(providerId);
@@ -434,9 +523,13 @@ export class BillingService {
   async overview(): Promise<AdminBillingOverviewDTO> {
     const { db, config } = this.ctx;
     const monthStart = startOfMonth();
-    const [[outstanding], [collected], monthly, [overdue], pending] = await Promise.all([
+    const balance = sql<number>`(${this.chargedSql} - ${this.paidSql})::int`;
+    const [[outstanding], [collected], monthly, [overdue], pending, owed, refundsDue] = await Promise.all([
       db
-        .select({ n: sql<number>`coalesce(sum(greatest(${this.chargedSql} - ${this.paidSql}, 0)), 0)::int` })
+        .select({
+          n: sql<number>`coalesce(sum(greatest(${this.chargedSql} - ${this.paidSql}, 0)), 0)::int`,
+          owed: sql<number>`coalesce(sum(greatest(${this.paidSql} - ${this.chargedSql}, 0)), 0)::int`,
+        })
         .from(providers),
       db
         .select({ n: sql<number>`coalesce(sum(${billingPayments.amount}), 0)::int` })
@@ -455,12 +548,29 @@ export class BillingService {
         .where(eq(billingPayments.status, 'pending'))
         .orderBy(billingPayments.createdAt)
         .limit(50),
+      db
+        .select({ provider: providers, ownerPhone: users.phone, balance })
+        .from(providers)
+        .innerJoin(users, eq(users.id, providers.ownerId))
+        .where(sql`${balance} < 0`)
+        .orderBy(balance)
+        .limit(50),
+      this.payments.refundsDue(),
     ]);
+    const payoutsDue: PayoutDueDTO[] = owed.map(({ provider, ownerPhone, balance }) => ({
+      providerId: provider.id,
+      businessName: provider.businessName,
+      amount: -balance,
+      payoutPhone: provider.contactPhone ?? ownerPhone,
+    }));
 
     const monthlyOf = (kind: string) => monthly.find((m) => m.kind === kind)?.n ?? 0;
     return {
       currency: config.billing.currency,
       outstanding: outstanding?.n ?? 0,
+      owedToPartners: outstanding?.owed ?? 0,
+      payoutsDue,
+      refundsDue,
       collectedThisMonth: collected?.n ?? 0,
       feesThisMonth: monthlyOf('service_fee'),
       subscriptionsThisMonth: monthlyOf('subscription'),

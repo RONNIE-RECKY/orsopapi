@@ -2,6 +2,7 @@ import {
   advanceJobSchema,
   availabilitySchema,
   billingPaySchema,
+  billSchema,
   cancelSchema,
   catalogItemSchema,
   catalogItemUpdateSchema,
@@ -84,7 +85,18 @@ export default async function providerRoutes(app: FastifyInstance) {
   app.post<IdParams>('/jobs/:id/status', async (req) => {
     const body = parse(advanceJobSchema, req.body);
     const provider = await providers.requireByOwner(req.user.sub);
-    return requests.advance(provider.id, req.params.id, body.status, body.finalAmount);
+    return requests.advance(provider.id, req.params.id, body.status);
+  });
+
+  app.post<IdParams>('/jobs/:id/bill', async (req) => {
+    const body = parse(billSchema, req.body ?? {});
+    const provider = await providers.requireByOwner(req.user.sub);
+    return requests.sendBill(provider.id, req.params.id, body.amount);
+  });
+
+  app.post<IdParams>('/jobs/:id/cash', async (req) => {
+    const provider = await providers.requireByOwner(req.user.sub);
+    return requests.confirmCash(provider.id, req.params.id);
   });
 
   app.post<IdParams>('/jobs/:id/cancel', async (req) => {

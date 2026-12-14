@@ -3,7 +3,7 @@ import {
   ASSIGNED_REQUEST_STATUSES,
   EDITABLE_PROVIDER_STATUSES,
   jobsPricedBy,
-  OPEN_ORDER_STATUSES,
+  SHOP_OPEN_ORDER_STATUSES,
   PROVIDER_TYPE_CONFIG,
   normalizePhone,
   type DocumentSubmitInput,
@@ -68,7 +68,7 @@ export class ProviderService {
         type: input.type,
         businessName: input.businessName,
         ownerName: input.ownerName,
-        offersMobileService: input.type !== 'spare_parts',
+        offersMobileService: input.type !== 'spare_parts' && input.type !== 'car_wash',
       })
       .returning();
     return this.profile(provider!);
@@ -95,7 +95,10 @@ export class ProviderService {
       }
     }
     if (input.services) patch.services = [...new Set(input.services)];
-    if (provider.type !== 'fuel_station') delete patch.fuelPrices;
+    if (provider.type !== 'fuel_station') {
+      delete patch.fuelPrices;
+      delete patch.fuelOutOfStock;
+    }
     if (provider.type === 'tow_operator') patch.offersMobileService = true;
 
     const [updated] = await this.ctx.db.update(providers).set(patch).where(eq(providers.id, provider.id)).returning();
@@ -247,7 +250,7 @@ export class ProviderService {
     const [open] = await this.ctx.db
       .select({ n: sql<number>`count(*)::int` })
       .from(orders)
-      .where(and(eq(orders.providerId, provider.id), inArray(orders.status, OPEN_ORDER_STATUSES)));
+      .where(and(eq(orders.providerId, provider.id), inArray(orders.status, SHOP_OPEN_ORDER_STATUSES)));
 
     return {
       currency: this.ctx.config.billing.currency,

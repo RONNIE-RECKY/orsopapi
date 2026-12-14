@@ -38,6 +38,7 @@ export class CatalogService {
       inStock: item.stock === null || item.stock > 0,
       vehicleFit: item.vehicleFit,
       durationMinutes: item.durationMinutes,
+      fittingPrice: item.fittingPrice,
       photoUrl: item.photoKey ? await this.ctx.storage.signedGetUrl(item.photoKey, 60 * 60) : null,
       isActive: item.isActive,
       createdAt: item.createdAt.toISOString(),
@@ -79,7 +80,10 @@ export class CatalogService {
   /** Fields that do not apply to the kind of item are cleared rather than rejected. */
   private normalise<T extends Partial<CatalogItemInput>>(kind: CatalogItem['kind'], input: T): T {
     const out = { ...input };
-    if (kind === 'service') out.condition = null;
+    if (kind === 'service') {
+      out.condition = null;
+      out.fittingPrice = null;
+    }
     if (kind === 'part') out.durationMinutes = null;
     return out;
   }

@@ -114,6 +114,7 @@ export async function toProfileDTO(
     openingHours: p.openingHours,
     services: p.services,
     fuelPrices: p.fuelPrices ?? null,
+    fuelOutOfStock: p.fuelOutOfStock,
     rates: ratesOf(p),
     pricedJobs: jobsPricedBy(p.type, ratesOf(p), p.fuelPrices ?? null),
     isOnline: p.isOnline,

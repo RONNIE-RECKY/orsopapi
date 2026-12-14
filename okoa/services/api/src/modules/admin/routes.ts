@@ -1,9 +1,12 @@
 import {
   adminBillingQuerySchema,
+  adminMobilePaymentQuerySchema,
   adminOrderQuerySchema,
   adminPaymentDecisionSchema,
   adminPaymentSchema,
+  adminPayoutSchema,
   adminProviderQuerySchema,
+  adminRefundSchema,
   adminRequestQuerySchema,
   documentReviewSchema,
   providerDecisionSchema,
@@ -26,7 +29,7 @@ const adjustmentSchema = z.object({
 type IdParams = { Params: { id: string } };
 
 export default async function adminRoutes(app: FastifyInstance) {
-  const { admin, billing, orders } = app.services;
+  const { admin, billing, orders, payments } = app.services;
 
   app.post('/auth/login', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (req) => {
     const body = parse(staffLoginSchema, req.body);
@@ -86,5 +89,21 @@ export default async function adminRoutes(app: FastifyInstance) {
         return billing.adjust(req.user.sub, req.params.id, body.amount, body.description);
       },
     );
+
+    secured.post<IdParams>('/billing/providers/:id/payouts', async (req) => {
+      const body = parse(adminPayoutSchema, req.body);
+      return billing.recordPayout(req.user.sub, req.params.id, body);
+    });
+
+    /* ---------- Payments made in the app ---------- */
+
+    secured.get('/mobile-payments', async (req) =>
+      payments.listForAdmin(parse(adminMobilePaymentQuerySchema, req.query)),
+    );
+
+    secured.post<IdParams>('/mobile-payments/:id/refunded', async (req) => {
+      const body = parse(adminRefundSchema, req.body);
+      return payments.markRefunded(req.user.sub, req.params.id, body.reference);
+    });
   });
 }

@@ -9,6 +9,8 @@ import {
   FULFILMENTS,
   ISSUE_TYPES,
   JOB_TYPES,
+  MOBILE_PAYMENT_PURPOSES,
+  MOBILE_PAYMENT_STATUSES,
   OFFER_STATUSES,
   ORDER_STATUSES,
   PART_CONDITIONS,
@@ -19,9 +21,11 @@ import {
   PROVIDER_TYPES,
   REQUEST_STATUSES,
   SERVICE_KINDS,
+  SETTLEMENT_METHODS,
   VEHICLE_CLASSES,
   type FuelOrder,
   type FuelPrices,
+  type FuelType,
   type OrderLineDTO,
   type PriceGuide,
   type Quote,
@@ -74,6 +78,9 @@ export const fulfilment = pgEnum('fulfilment', FULFILMENTS);
 export const chargeKind = pgEnum('charge_kind', CHARGE_KINDS);
 export const paymentMethod = pgEnum('payment_method', PAYMENT_METHODS);
 export const paymentStatus = pgEnum('payment_status', PAYMENT_STATUSES);
+export const mobilePaymentPurpose = pgEnum('mobile_payment_purpose', MOBILE_PAYMENT_PURPOSES);
+export const mobilePaymentStatus = pgEnum('mobile_payment_status', MOBILE_PAYMENT_STATUSES);
+export const settlementMethod = pgEnum('settlement_method', SETTLEMENT_METHODS);
 export const staffRole = pgEnum('staff_role', ['reviewer', 'admin']);
 export const subjectKind = pgEnum('subject_kind', ['user', 'staff']);
 
@@ -188,6 +195,11 @@ export const providers = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     fuelPrices: jsonb('fuel_prices').$type<FuelPrices>(),
+    fuelOutOfStock: text('fuel_out_of_stock')
+      .array()
+      .$type<FuelType[]>()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     rates: jsonb('rates')
       .$type<RateCard>()
       .notNull()
@@ -255,6 +267,8 @@ export const serviceRequests = pgTable(
       .notNull()
       .references(() => users.id),
     providerId: uuid('provider_id').references(() => providers.id),
+    /** A business the driver picked; only it is offered the job. */
+    targetProviderId: uuid('target_provider_id').references(() => providers.id),
     service: serviceKind('service').notNull(),
     issue: issueType('issue'),
     job: jobType('job').notNull().default('repair'),
@@ -271,6 +285,13 @@ export const serviceRequests = pgTable(
     quote: jsonb('quote').$type<Quote>(),
     finalAmount: integer('final_amount'),
     serviceFee: integer('service_fee'),
+    /** Okoa's fee to the driver, charged when a provider is paired. */
+    customerFee: integer('customer_fee'),
+    /** The bill the provider sent: the locked price, or the repair price agreed on site. */
+    amountDue: integer('amount_due'),
+    billedAt: ts('billed_at'),
+    paymentMethod: settlementMethod('payment_method'),
+    paidAt: ts('paid_at'),
     currency: text('currency').notNull().default('UGX'),
     dispatchRound: smallint('dispatch_round').notNull().default(0),
     customerLocation: geographyPoint('customer_location'),
@@ -382,6 +403,7 @@ export const catalogItems = pgTable(
     stock: integer('stock'),
     vehicleFit: text('vehicle_fit'),
     durationMinutes: integer('duration_minutes'),
+    fittingPrice: integer('fitting_price'),
     photoKey: text('photo_key'),
     isActive: boolean('is_active').notNull().default(true),
     /** Items are archived rather than deleted so past orders keep their history. */
@@ -418,6 +440,8 @@ export const orders = pgTable(
     deliveryAddress: text('delivery_address'),
     vehicle: jsonb('vehicle').$type<VehicleSnapshot>(),
     serviceFee: integer('service_fee'),
+    paymentMethod: settlementMethod('payment_method').notNull().default('cash'),
+    paidAt: ts('paid_at'),
     reason: text('reason'),
     acceptedAt: ts('accepted_at'),
     readyAt: ts('ready_at'),
@@ -455,12 +479,12 @@ export const billingCharges = pgTable(
   },
   (t) => [
     index('billing_charges_provider_idx').on(t.providerId, t.createdAt),
-    // A job, an order and a subscription month are each billed once, however often the code runs.
-    uniqueIndex('billing_charges_request_idx')
-      .on(t.requestId)
+    // Each kind of charge is raised once per job (and provider) or order, however often the code runs.
+    uniqueIndex('billing_charges_request_kind_idx')
+      .on(t.requestId, t.providerId, t.kind)
       .where(sql`request_id is not null`),
-    uniqueIndex('billing_charges_order_idx')
-      .on(t.orderId)
+    uniqueIndex('billing_charges_order_kind_idx')
+      .on(t.orderId, t.kind)
       .where(sql`order_id is not null`),
     uniqueIndex('billing_charges_period_idx')
       .on(t.providerId, t.periodStart)
@@ -493,6 +517,48 @@ export const billingPayments = pgTable(
   ],
 );
 
+export const mobilePayments = pgTable(
+  'mobile_payments',
+  {
+    id: id(),
+    /** Ours, shown to the payer and sent to the gateway as the external id. */
+    reference: text('reference').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    purpose: mobilePaymentPurpose('purpose').notNull(),
+    requestId: uuid('request_id').references(() => serviceRequests.id),
+    orderId: uuid('order_id').references(() => orders.id),
+    /** The business the money is for, or the business paying its Okoa bill. */
+    providerId: uuid('provider_id').references(() => providers.id),
+    amount: integer('amount').notNull(),
+    currency: text('currency').notNull().default('UGX'),
+    phone: text('phone').notNull(),
+    status: mobilePaymentStatus('status').notNull().default('pending'),
+    gateway: text('gateway').notNull(),
+    /** The gateway's id for the payment request. */
+    externalRef: text('external_ref'),
+    failureReason: text('failure_reason'),
+    refundReference: text('refund_reference'),
+    refundedBy: uuid('refunded_by').references(() => staff.id),
+    refundedAt: ts('refunded_at'),
+    completedAt: ts('completed_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('mobile_payments_status_idx').on(t.status, t.createdAt),
+    index('mobile_payments_user_idx').on(t.userId, t.createdAt),
+    // Nobody is asked to pay twice for the same thing while a payment is live.
+    uniqueIndex('mobile_payments_request_purpose_idx')
+      .on(t.requestId, t.purpose)
+      .where(sql`request_id is not null and status in ('pending', 'successful')`),
+    uniqueIndex('mobile_payments_order_idx')
+      .on(t.orderId)
+      .where(sql`order_id is not null and status in ('pending', 'successful')`),
+  ],
+);
+
 export const auditLogs = pgTable(
   'audit_logs',
   {
@@ -519,3 +585,4 @@ export type CatalogItem = typeof catalogItems.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type BillingCharge = typeof billingCharges.$inferSelect;
 export type BillingPayment = typeof billingPayments.$inferSelect;
+export type MobilePayment = typeof mobilePayments.$inferSelect;
