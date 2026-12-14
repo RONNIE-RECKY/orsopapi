@@ -45,6 +45,11 @@ describe('orders', () => {
     expect(canProviderMoveOrder('completed', 'accepted', 'pickup')).toBe(false);
   });
 
+  it('keeps unpaid orders away from the shop', () => {
+    expect(providerOrderActions('awaiting_payment', 'pickup')).toEqual([]);
+    expect(canCustomerCancelOrder('awaiting_payment')).toBe(true);
+  });
+
   it('lets the customer cancel until the order is ready', () => {
     expect(canCustomerCancelOrder('accepted')).toBe(true);
     expect(canCustomerCancelOrder('out_for_delivery')).toBe(false);

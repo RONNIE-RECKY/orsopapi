@@ -7,6 +7,7 @@ export const ISSUE_TYPES = [
   'wont_start',
   'flat_battery',
   'flat_tyre',
+  'electrical',
   'overheating',
   'strange_noise',
   'accident',
@@ -59,6 +60,7 @@ export const ISSUE_LABEL: Record<IssueType, string> = {
   wont_start: 'Won’t start',
   flat_battery: 'Flat battery',
   flat_tyre: 'Flat tyre',
+  electrical: 'Electrical fault',
   overheating: 'Overheating',
   strange_noise: 'Strange noise',
   accident: 'Accident',
@@ -85,7 +87,7 @@ export function providerTypesForRequest(service: ServiceKind, issue?: IssueType 
       return ['fuel_station'];
     case 'mechanic':
       if (issue === 'flat_tyre') return ['tyre_service', 'mechanic'];
-      if (issue === 'flat_battery') return ['auto_electrician', 'mechanic'];
+      if (issue === 'flat_battery' || issue === 'electrical') return ['auto_electrician', 'mechanic'];
       if (issue === 'wont_start') return ['mechanic', 'auto_electrician'];
       if (issue === 'accident') return ['mechanic', 'tow_operator'];
       return ['mechanic'];
@@ -119,10 +121,11 @@ export function isActiveRequest(status: RequestStatus): boolean {
   return ACTIVE_REQUEST_STATUSES.includes(status);
 }
 
-export function customerStatusLabel(status: RequestStatus, service: ServiceKind): string {
+/** `chosen` is true when the driver picked the provider themselves, as with fuel from a station. */
+export function customerStatusLabel(status: RequestStatus, service: ServiceKind, chosen = false): string {
   switch (status) {
     case 'searching':
-      return 'Finding someone nearby';
+      return chosen ? 'Waiting for confirmation' : 'Finding someone nearby';
     case 'accepted':
       return 'Help is confirmed';
     case 'en_route':
@@ -138,7 +141,7 @@ export function customerStatusLabel(status: RequestStatus, service: ServiceKind)
     case 'cancelled':
       return 'Cancelled';
     case 'expired':
-      return 'No one was available';
+      return chosen ? 'Order not taken' : 'No one was available';
   }
 }
 

@@ -2,6 +2,7 @@ import type { BillingStanding, ChargeKind, PaymentMethod, PaymentStatus } from '
 import type { CatalogCategory, CatalogKind, Fulfilment, OrderStatus, PartCondition } from './catalog';
 import type { DocumentStatus, DocumentType, UploadMimeType } from './documents';
 import type { LatLng } from './geo';
+import type { MobilePaymentPurpose, MobilePaymentStatus, SettlementMethod } from './payments';
 import type { FuelPrices, JobType, PriceGuide, PricingMode, Quote, RateCard } from './pricing';
 import type { ProviderStatus, ProviderType } from './providers';
 import type { FuelType, IssueType, OfferStatus, RequestStatus, ServiceKind, VehicleClass } from './requests';
@@ -68,6 +69,7 @@ export interface PlaceDTO extends ProviderSummaryDTO {
   isOnline: boolean;
   offersMobileService: boolean;
   fuelPrices: FuelPrices | null;
+  fuelOutOfStock: FuelType[];
   /** The business's own prices for fixed-price jobs. */
   rates: RateCard;
   /** Number of active items in the business's shop. */
@@ -123,6 +125,8 @@ export interface ProviderProfileDTO {
   openingHours: string | null;
   services: string[];
   fuelPrices: FuelPrices | null;
+  /** Fuels the station has priced but cannot sell right now. */
+  fuelOutOfStock: FuelType[];
   rates: RateCard;
   /** Jobs the business will be offered with its current prices. */
   pricedJobs: JobType[];
@@ -158,6 +162,31 @@ export interface FuelOrder {
   litres: number;
 }
 
+export interface MobilePaymentDTO {
+  id: string;
+  reference: string;
+  purpose: MobilePaymentPurpose;
+  amount: number;
+  currency: string;
+  status: MobilePaymentStatus;
+  phone: string;
+  /** Why the payment did not go through, in words the payer can act on. */
+  failureReason: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+/** What the driver owes the provider for the job, once the provider has sent it. */
+export interface BillDTO {
+  amount: number;
+  sentAt: string;
+  /** How the driver chose to pay, or how it was paid. */
+  method: SettlementMethod | null;
+  paidAt: string | null;
+  /** The latest in-app payment attempt. */
+  payment: MobilePaymentDTO | null;
+}
+
 export interface ServiceRequestDTO {
   id: string;
   code: string;
@@ -179,6 +208,11 @@ export interface ServiceRequestDTO {
   finalAmount: number | null;
   /** The platform fee charged to the provider. Only shown to the provider. */
   serviceFee: number | null;
+  /** The station or business the driver picked, while it has not accepted yet. */
+  requestedProvider: { id: string; businessName: string } | null;
+  /** Okoa's fee to the driver for a breakdown, charged when a mechanic is paired. */
+  customerFee: { amount: number; payment: MobilePaymentDTO | null } | null;
+  bill: BillDTO | null;
   currency: string;
   createdAt: string;
   acceptedAt: string | null;
@@ -198,10 +232,38 @@ export interface OfferDTO {
   expiresAt: string;
   /** This provider's price for the job, from their own rates. */
   quote: Quote;
+  /** Okoa's fee to the provider, charged on accepting. 0 when the fee is taken at completion instead. */
+  pairingFee: number;
   request: Pick<
     ServiceRequestDTO,
     'id' | 'code' | 'service' | 'issue' | 'job' | 'pricingMode' | 'notes' | 'vehicle' | 'pickup' | 'dropoff' | 'fuel'
   >;
+}
+
+export interface NearbyAvailabilityDTO {
+  /** Providers online right now who could take the job. */
+  online: number;
+  nearestM: number | null;
+}
+
+export interface EstimateDTO extends PriceGuide {
+  nearby: NearbyAvailabilityDTO;
+  /** Okoa's fee to the driver, charged when a provider is paired. 0 for fixed-price jobs. */
+  customerFee: number;
+}
+
+export interface FuelStationOptionDTO {
+  provider: ProviderSummaryDTO & { address: string | null; location: LatLng; openingHours: string | null };
+  distanceM: number;
+  isOnline: boolean;
+  pricePerLitre: number | null;
+  inStock: boolean;
+  /** The full price for the litres asked for, delivered. Null when the station cannot take the order. */
+  quote: Quote | null;
+  deliveryRadiusKm: number;
+  available: boolean;
+  /** Why the station cannot be chosen right now. */
+  unavailableReason: string | null;
 }
 
 export interface ProviderStatsDTO {
@@ -233,6 +295,8 @@ export interface CatalogItemDTO {
   inStock: boolean;
   vehicleFit: string | null;
   durationMinutes: number | null;
+  /** What the business charges to fit one, when it offers fitting. Parts only. */
+  fittingPrice: number | null;
   photoUrl: string | null;
   isActive: boolean;
   createdAt: string;
@@ -260,6 +324,8 @@ export interface OrderLineDTO {
   kind: CatalogKind;
   unitPrice: number;
   quantity: number;
+  /** Fitting price per unit when the driver asked the business to fit it. */
+  fitting: number | null;
   total: number;
 }
 
@@ -281,6 +347,10 @@ export interface OrderDTO {
   customer: { name: string | null; phone: string } | null;
   /** Only shown to the business. */
   serviceFee: number | null;
+  paymentMethod: SettlementMethod;
+  paidAt: string | null;
+  /** The latest in-app payment attempt, for orders paid with mobile money. */
+  payment: MobilePaymentDTO | null;
   /** Why the order was declined or cancelled. */
   reason: string | null;
   createdAt: string;
@@ -296,6 +366,10 @@ export interface BillingPlanDTO {
   monthlyFee: number;
   serviceFeePercent: number;
   orderFeePercent: number;
+  /** Flat fee to the partner when paired with a breakdown, in place of the percentage. */
+  pairingFee: number;
+  /** Flat fee to the driver when paired with a breakdown. */
+  customerServiceFee: number;
   trialDays: number;
   graceDays: number;
 }
@@ -327,8 +401,11 @@ export interface PaymentDTO {
 }
 
 export interface PaymentInstructionsDTO {
-  /** sandbox confirms at once; manual waits for the finance team to match the payment. */
-  mode: 'sandbox' | 'manual';
+  /**
+   * sandbox: test payments that move no money. manual: pay the merchant code and
+   * wait for finance to match it. mobile_money: an approval prompt on the phone.
+   */
+  mode: 'sandbox' | 'manual' | 'mobile_money';
   merchantCode: string | null;
   /** Quote this when paying so the team can match the payment. */
   accountReference: string;
@@ -337,8 +414,10 @@ export interface PaymentInstructionsDTO {
 export interface BillingSummaryDTO {
   plan: BillingPlanDTO;
   standing: BillingStanding;
-  /** Positive when the business owes Okoa. */
+  /** Positive when the business owes Okoa, negative when Okoa owes the business. */
   balance: number;
+  /** Paid to the business by drivers in the app this month. */
+  collectedThisMonth: number;
   trialEndsAt: string | null;
   nextRenewalAt: string | null;
   /** Pay by this date to keep receiving work. */
@@ -347,6 +426,12 @@ export interface BillingSummaryDTO {
   charges: ChargeDTO[];
   payments: PaymentDTO[];
   instructions: PaymentInstructionsDTO;
+}
+
+export interface BillingPayResultDTO {
+  billing: BillingSummaryDTO;
+  /** The approval request sent to the partner's phone. Null when payments are matched by hand. */
+  payment: MobilePaymentDTO | null;
 }
 
 export interface PresignedUploadDTO {
@@ -445,6 +530,8 @@ export interface AdminOrderRowDTO {
   summary: string;
   total: number;
   serviceFee: number | null;
+  paymentMethod: SettlementMethod;
+  paidAt: string | null;
   createdAt: string;
 }
 
@@ -461,9 +548,27 @@ export interface AdminBillingRowDTO {
   pendingPayments: number;
 }
 
+export interface PayoutDueDTO {
+  providerId: string;
+  businessName: string;
+  amount: number;
+  payoutPhone: string | null;
+}
+
+export interface AdminMobilePaymentRowDTO extends MobilePaymentDTO {
+  payerName: string | null;
+  /** Code of the request or order the payment is for. */
+  subjectCode: string | null;
+  businessName: string | null;
+}
+
 export interface AdminBillingOverviewDTO {
   currency: string;
   outstanding: number;
+  /** Collected in the app and not yet paid out, net of fees. */
+  owedToPartners: number;
+  payoutsDue: PayoutDueDTO[];
+  refundsDue: number;
   collectedThisMonth: number;
   feesThisMonth: number;
   subscriptionsThisMonth: number;

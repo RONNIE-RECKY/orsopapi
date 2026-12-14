@@ -40,6 +40,10 @@ describe('providerTypesForRequest', () => {
     expect(providerTypesForRequest('mechanic', 'flat_tyre')).toEqual(['tyre_service', 'mechanic']);
   });
 
+  it('sends electrical faults to auto electricians first', () => {
+    expect(providerTypesForRequest('mechanic', 'electrical')).toEqual(['auto_electrician', 'mechanic']);
+  });
+
   it('routes tows and fuel to a single provider type', () => {
     expect(providerTypesForRequest('tow')).toEqual(['tow_operator']);
     expect(providerTypesForRequest('fuel')).toEqual(['fuel_station']);

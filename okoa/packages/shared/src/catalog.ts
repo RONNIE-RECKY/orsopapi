@@ -77,6 +77,7 @@ export const FULFILMENTS = ['pickup', 'delivery'] as const;
 export type Fulfilment = (typeof FULFILMENTS)[number];
 
 export const ORDER_STATUSES = [
+  'awaiting_payment',
   'placed',
   'accepted',
   'ready',
@@ -87,7 +88,19 @@ export const ORDER_STATUSES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-export const OPEN_ORDER_STATUSES: OrderStatus[] = ['placed', 'accepted', 'ready', 'out_for_delivery'];
+export const OPEN_ORDER_STATUSES: OrderStatus[] = [
+  'awaiting_payment',
+  'placed',
+  'accepted',
+  'ready',
+  'out_for_delivery',
+];
+
+/** A shop only sees an order once it is placed: paid in the app, or to be paid in cash. */
+export const SHOP_OPEN_ORDER_STATUSES: OrderStatus[] = ['placed', 'accepted', 'ready', 'out_for_delivery'];
+
+/** Minutes a driver has to approve an in-app payment before the order is dropped. */
+export const ORDER_PAYMENT_WINDOW_MINUTES = 30;
 
 export const MAX_ORDER_LINES = 10;
 export const MAX_ORDER_QUANTITY = 20;
@@ -116,11 +129,13 @@ export function canProviderMoveOrder(from: OrderStatus, to: OrderStatus, fulfilm
 }
 
 export function canCustomerCancelOrder(status: OrderStatus): boolean {
-  return status === 'placed' || status === 'accepted';
+  return status === 'awaiting_payment' || status === 'placed' || status === 'accepted';
 }
 
 export function orderStatusLabel(status: OrderStatus, fulfilment: Fulfilment): string {
   switch (status) {
+    case 'awaiting_payment':
+      return 'Waiting for your payment';
     case 'placed':
       return 'Waiting for the shop to confirm';
     case 'accepted':
@@ -141,6 +156,8 @@ export function orderStatusLabel(status: OrderStatus, fulfilment: Fulfilment): s
 /** How the shop sees an order in its list. */
 export function providerOrderStatusLabel(status: OrderStatus, fulfilment: Fulfilment): string {
   switch (status) {
+    case 'awaiting_payment':
+      return 'Awaiting payment';
     case 'placed':
       return 'New order';
     case 'accepted':

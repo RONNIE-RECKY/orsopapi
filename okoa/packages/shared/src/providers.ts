@@ -7,6 +7,7 @@ export const PROVIDER_TYPES = [
   'spare_parts',
   'tyre_service',
   'auto_electrician',
+  'car_wash',
 ] as const;
 
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
@@ -106,6 +107,16 @@ export const PROVIDER_TYPE_CONFIG: Record<ProviderType, ProviderTypeConfig> = {
     requiredDocuments: [...IDENTITY, 'trading_licence'],
     optionalDocuments: ['trade_certificate', 'premises_photo'],
     suggestedServices: ['Jump start', 'Battery replacement', 'Alternator', 'Starter motor', 'Wiring', 'Lights'],
+  },
+  car_wash: {
+    label: 'Car wash',
+    plural: 'Washing bays',
+    description: 'Car washing, valeting and detailing.',
+    icon: 'car-wash',
+    dispatchable: false,
+    requiredDocuments: [...IDENTITY, 'trading_licence', 'premises_photo'],
+    optionalDocuments: ['business_registration', 'tin_certificate'],
+    suggestedServices: ['Body wash', 'Full wash', 'Engine wash', 'Interior cleaning', 'Waxing', 'Mobile wash'],
   },
 };
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { distanceMeters, formatDistance, formatEta } from '../src/geo';
 import {
+  chargedAtPairing,
   feeableAmount,
   formatMoney,
   formatPriceRange,
@@ -9,6 +10,7 @@ import {
   jobsPricedBy,
   priceGuide,
   quoteJob,
+  sellsFuel,
   serviceFee,
   TYPICAL_RATES,
   type RateCard,
@@ -63,6 +65,30 @@ describe('quoteJob', () => {
         },
       ),
     ).toBeNull();
+  });
+
+  it('adds a distance charge to fuel delivery when the station sets one', () => {
+    const q = quoteJob(
+      'fuel_delivery',
+      { fuelDelivery: 5_000, fuelDeliveryPerKm: 1_000 },
+      { petrol: 5_000 },
+      { fuel: { fuelType: 'petrol', litres: 10 }, deliveryMeters: 3_200 },
+    )!;
+    // 3.2 km at 1,000 a km is 3,200, rounded up to the next 500.
+    expect(q.lines[1]).toEqual({ label: 'Delivery, 3.2 km', amount: 5_000 + 3_500 });
+    expect(q.amount).toBe(50_000 + 8_500);
+  });
+
+  it('sells a fuel only when it is priced and in stock', () => {
+    expect(sellsFuel({ petrol: 5_000 }, [], 'petrol')).toBe(true);
+    expect(sellsFuel({ petrol: 5_000 }, ['petrol'], 'petrol')).toBe(false);
+    expect(sellsFuel({ petrol: 5_000 }, null, 'diesel')).toBe(false);
+  });
+
+  it('charges pairing fees only for jobs priced on site', () => {
+    expect(chargedAtPairing('repair')).toBe(true);
+    expect(chargedAtPairing('jump_start')).toBe(false);
+    expect(chargedAtPairing('fuel_delivery')).toBe(false);
   });
 });
 

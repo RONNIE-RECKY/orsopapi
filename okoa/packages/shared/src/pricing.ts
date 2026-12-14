@@ -1,4 +1,5 @@
 import type { FuelOrder } from './dto';
+import { formatDistance } from './geo';
 import type { ProviderType } from './providers';
 import { ISSUE_LABEL, providerTypesForRequest, type FuelType, type IssueType, type ServiceKind } from './requests';
 
@@ -34,6 +35,7 @@ export const RATE_KEYS = [
   'towBase',
   'towPerKm',
   'fuelDelivery',
+  'fuelDeliveryPerKm',
   'orderDelivery',
 ] as const;
 export type RateKey = (typeof RATE_KEYS)[number];
@@ -102,13 +104,22 @@ export const JOB_TYPE_CONFIG: Record<JobType, JobTypeConfig> = {
   },
   fuel_delivery: {
     label: 'Fuel delivery',
-    description: 'Fuel at the station’s pump price plus delivery.',
+    description: 'Fuel at the station’s pump price, plus delivery by distance.',
     service: 'fuel',
     pricing: 'fixed',
     requires: ['fuelDelivery'],
     icon: 'gas-station',
   },
 };
+
+/**
+ * Jobs nobody can price before seeing the car. A flat service fee is charged to
+ * both sides the moment a provider is paired with the driver, because the final
+ * price is only agreed on site.
+ */
+export function chargedAtPairing(job: JobType): boolean {
+  return JOB_TYPE_CONFIG[job].pricing === 'estimate';
+}
 
 /** How a job is named in lists and headings, e.g. "Breakdown · Overheating" or "Jump start". */
 export function jobTitle(job: JobType, issue?: IssueType | null): string {
@@ -138,10 +149,18 @@ export const RATE_FIELD_CONFIG: Record<RateKey, RateFieldConfig> = {
   wheelChange: { label: 'Fit spare wheel', hint: 'Swapping a flat for the customer’s spare.' },
   towBase: { label: 'Tow hook-up', hint: 'Charged on every tow.' },
   towPerKm: { label: 'Towing rate', hint: 'Multiplied by the road distance to the drop-off.', unit: 'per km' },
-  fuelDelivery: { label: 'Fuel delivery fee', hint: 'Added to your pump price for the litres ordered.' },
+  fuelDelivery: {
+    label: 'Delivery base fee',
+    hint: 'Charged on every fuel delivery, on top of the pump price for the litres ordered.',
+  },
+  fuelDeliveryPerKm: {
+    label: 'Delivery distance rate',
+    hint: 'Multiplied by the road distance from your station to the driver. Leave empty for a flat fee.',
+    unit: 'per km',
+  },
   orderDelivery: {
-    label: 'Shop order delivery',
-    hint: 'For parts and services ordered from your shop. Leave empty if customers collect.',
+    label: 'Shop orders to the customer',
+    hint: 'Charged when a part is delivered or a service is done at the customer’s location. Leave empty if customers come to you.',
   },
 };
 
@@ -151,8 +170,9 @@ export const PROVIDER_RATE_KEYS: Record<ProviderType, RateKey[]> = {
   auto_electrician: ['callout', 'jumpStart', 'batteryReplacement', 'orderDelivery'],
   tyre_service: ['callout', 'punctureRepair', 'wheelChange', 'orderDelivery'],
   tow_operator: ['towBase', 'towPerKm'],
-  fuel_station: ['fuelDelivery', 'orderDelivery'],
+  fuel_station: ['fuelDelivery', 'fuelDeliveryPerKm', 'orderDelivery'],
   spare_parts: ['orderDelivery'],
+  car_wash: ['orderDelivery'],
 };
 
 /** Market prices in Kampala, shown before any nearby provider has priced a job. */
@@ -164,11 +184,22 @@ export const TYPICAL_RATES: Required<RateCard> = {
   wheelChange: 20_000,
   towBase: 150_000,
   towPerKm: 5_000,
-  fuelDelivery: 15_000,
+  fuelDelivery: 8_000,
+  fuelDeliveryPerKm: 1_500,
   orderDelivery: 10_000,
 };
 
 export const TYPICAL_FUEL_PRICES: Record<FuelType, number> = { petrol: 5_100, diesel: 4_900 };
+
+/** A station sells a fuel when it has a pump price for it and has not marked it out of stock. */
+export function sellsFuel(
+  prices: FuelPrices | null | undefined,
+  outOfStock: readonly FuelType[] | null | undefined,
+  fuelType: FuelType,
+): boolean {
+  const price = prices?.[fuelType];
+  return typeof price === 'number' && price > 0 && !(outOfStock ?? []).includes(fuelType);
+}
 
 /** Fixed jobs a driver can pick for an issue. "Not sure" is always a breakdown repair. */
 const ISSUE_JOBS: Partial<Record<IssueType, JobType[]>> = {
@@ -248,6 +279,8 @@ export interface Quote {
 export interface QuoteContext {
   /** Road distance from pickup to drop-off, for tows. */
   tripMeters?: number;
+  /** Road distance from the station to the driver, for fuel deliveries. */
+  deliveryMeters?: number;
   fuel?: FuelOrder | null;
 }
 
@@ -297,7 +330,13 @@ export function quoteJob(
         amount: roundTo(fuel.litres * perLitre, 100),
         goods: true,
       });
-      lines.push({ label: 'Delivery', amount: r.fuelDelivery });
+      const meters = context.deliveryMeters ?? 0;
+      const perKm = rates?.fuelDeliveryPerKm ?? 0;
+      const distance = perKm > 0 && meters > 0 ? roundTo((meters / 1000) * perKm, 500) : 0;
+      lines.push({
+        label: distance > 0 ? `Delivery, ${formatDistance(meters)}` : 'Delivery',
+        amount: r.fuelDelivery + distance,
+      });
       break;
     }
   }

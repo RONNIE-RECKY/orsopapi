@@ -1,9 +1,11 @@
 /**
- * Okoa earns from partners only: a monthly subscription and a service fee on
- * every completed job or shop order. Drivers pay partners directly and are never
- * charged by the platform.
+ * The partner ledger. Okoa charges partners a monthly subscription and a
+ * service fee per job or shop order. Money a driver pays in the app is held for
+ * the partner and credited here, so fees are netted off before each payout.
+ *
+ * A positive balance is owed to Okoa; a negative one is owed to the partner.
  */
-export const CHARGE_KINDS = ['subscription', 'service_fee', 'adjustment'] as const;
+export const CHARGE_KINDS = ['subscription', 'service_fee', 'adjustment', 'collection', 'payout'] as const;
 export type ChargeKind = (typeof CHARGE_KINDS)[number];
 
 export const PAYMENT_METHODS = ['mobile_money', 'cash', 'bank_transfer'] as const;
@@ -24,6 +26,8 @@ export const CHARGE_KIND_LABEL: Record<ChargeKind, string> = {
   subscription: 'Monthly subscription',
   service_fee: 'Service fee',
   adjustment: 'Adjustment',
+  collection: 'Paid in the app',
+  payout: 'Payout',
 };
 
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {

@@ -3,6 +3,7 @@ export * from './catalog';
 export * from './documents';
 export * from './dto';
 export * from './geo';
+export * from './payments';
 export * from './phone';
 export * from './pricing';
 export * from './providers';

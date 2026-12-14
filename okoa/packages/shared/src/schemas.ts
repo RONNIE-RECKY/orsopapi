@@ -11,6 +11,7 @@ import {
   PART_CONDITIONS,
 } from './catalog';
 import { ACCEPTED_UPLOAD_MIME_TYPES, DOCUMENT_TYPES, MAX_UPLOAD_BYTES } from './documents';
+import { MOBILE_PAYMENT_PURPOSES, MOBILE_PAYMENT_STATUSES, SETTLEMENT_METHODS } from './payments';
 import { JOB_TYPES, RATE_KEYS, type RateKey } from './pricing';
 import { PROVIDER_STATUSES, PROVIDER_TYPES } from './providers';
 import { FUEL_TYPES, ISSUE_TYPES, REQUEST_STATUSES, VEHICLE_CLASSES } from './requests';
@@ -100,9 +101,35 @@ export const createRequestSchema = z.discriminatedUnion('service', [
   z.object({
     service: z.literal('fuel'),
     fuel: z.object({ fuelType: z.enum(FUEL_TYPES), litres: z.number().int().min(5).max(60) }),
+    /** The station the driver picked. Without one the nearest available station is asked. */
+    providerId: z.uuid().optional(),
     ...requestBase,
   }),
 ]);
+
+export const fuelStationsQuerySchema = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180),
+  fuelType: z.enum(FUEL_TYPES),
+  litres: z.coerce.number().int().min(5).max(60),
+});
+
+const payerPhone = z.string().trim().min(9).max(20).optional();
+
+/** The provider's bill. Fixed-price jobs are always billed at the locked price, so the amount is only read for repairs. */
+export const billSchema = z.object({
+  amount: z.number().int().min(0).max(50_000_000).optional(),
+});
+
+export const payRequestSchema = z.object({
+  method: z.enum(SETTLEMENT_METHODS),
+  /** The mobile money number to charge. Defaults to the account's phone. */
+  phone: payerPhone,
+});
+
+export const retryPaymentSchema = z.object({
+  phone: payerPhone,
+});
 
 export const estimateRequestSchema = z.object({
   service: z.enum(['mechanic', 'tow', 'fuel']),
@@ -165,6 +192,7 @@ export const providerUpdateSchema = z
     fuelPrices: z
       .object({ petrol: z.number().int().positive().optional(), diesel: z.number().int().positive().optional() })
       .nullish(),
+    fuelOutOfStock: z.array(z.enum(FUEL_TYPES)).max(FUEL_TYPES.length),
     rates: rateCardSchema,
   })
   .partial();
@@ -195,7 +223,6 @@ export const locationPingSchema = latLngSchema.extend({
 
 export const advanceJobSchema = z.object({
   status: z.enum(['en_route', 'arrived', 'in_progress', 'completed']),
-  finalAmount: z.number().int().min(0).max(50_000_000).optional(),
 });
 
 /* ---------- Shop ---------- */
@@ -216,6 +243,7 @@ const catalogItemFields = {
     .min(5)
     .max(7 * 24 * 60)
     .nullish(),
+  fittingPrice: z.number().int().min(0).max(5_000_000).nullish(),
   photoKey: z.string().trim().min(10).max(300).nullish(),
   isActive: z.boolean().optional(),
 };
@@ -258,10 +286,19 @@ export const shopQuerySchema = z.object({
 export const createOrderSchema = z
   .object({
     lines: z
-      .array(z.object({ itemId: z.uuid(), quantity: z.number().int().min(1).max(MAX_ORDER_QUANTITY) }))
+      .array(
+        z.object({
+          itemId: z.uuid(),
+          quantity: z.number().int().min(1).max(MAX_ORDER_QUANTITY),
+          /** Ask the business to fit the part. */
+          fitting: z.boolean().optional(),
+        }),
+      )
       .min(1)
       .max(MAX_ORDER_LINES),
     fulfilment: z.enum(FULFILMENTS),
+    payment: z.enum(SETTLEMENT_METHODS).default('cash'),
+    phone: payerPhone,
     delivery: placeInputSchema.nullish(),
     vehicle: vehicleSnapshotSchema.nullish(),
     notes: optionalText(500),
@@ -352,6 +389,24 @@ export const adminPaymentSchema = z.object({
   note: optionalText(200),
 });
 
+export const adminPayoutSchema = z.object({
+  amount: z.number().int().min(100).max(50_000_000),
+  method: z.enum(PAYMENT_METHODS),
+  reference: trimmed(3, 60),
+  note: optionalText(200),
+});
+
+export const adminMobilePaymentQuerySchema = z.object({
+  status: z.enum(MOBILE_PAYMENT_STATUSES).optional(),
+  purpose: z.enum(MOBILE_PAYMENT_PURPOSES).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const adminRefundSchema = z.object({
+  reference: trimmed(3, 60),
+});
+
 export const adminPaymentDecisionSchema = z
   .object({
     decision: z.enum(['confirm', 'fail']),
@@ -375,3 +430,6 @@ export type ShopQuery = z.infer<typeof shopQuerySchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type OrderStatusInput = z.infer<typeof orderStatusSchema>;
 export type AdminPaymentInput = z.infer<typeof adminPaymentSchema>;
+export type AdminPayoutInput = z.infer<typeof adminPayoutSchema>;
+export type FuelStationsQuery = z.infer<typeof fuelStationsQuerySchema>;
+export type PayRequestInput = z.infer<typeof payRequestSchema>;
