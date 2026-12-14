@@ -1,6 +1,7 @@
 import type {
   AdminBillingOverviewDTO,
   AdminBillingRowDTO,
+  AdminMobilePaymentRowDTO,
   AdminOrderRowDTO,
   AdminProviderDetailDTO,
   AdminProviderRowDTO,
@@ -9,6 +10,9 @@ import type {
   BillingStanding,
   BillingSummaryDTO,
   LiveMapDTO,
+  MobilePaymentDTO,
+  MobilePaymentPurpose,
+  MobilePaymentStatus,
   OrderStatus,
   Paginated,
   PaymentMethod,
@@ -148,6 +152,15 @@ export function useRecordPayment(providerId: string) {
   });
 }
 
+export function useRecordPayout(providerId: string) {
+  const refresh = useRefreshBilling(providerId);
+  return useMutation({
+    mutationFn: (input: { amount: number; method: PaymentMethod; reference: string; note?: string | null }) =>
+      api.post<BillingSummaryDTO>(`/v1/admin/billing/providers/${providerId}/payouts`, input),
+    onSettled: refresh,
+  });
+}
+
 export function useAdjustBalance(providerId: string) {
   const refresh = useRefreshBilling(providerId);
   return useMutation({
@@ -166,5 +179,35 @@ export function useDecidePayment() {
         note: input.note,
       }),
     onSettled: refresh,
+  });
+}
+
+/* ---------- Payments made in the app ---------- */
+
+export function useMobilePayments(filters: {
+  status?: MobilePaymentStatus;
+  purpose?: MobilePaymentPurpose;
+  page: number;
+}) {
+  return useQuery({
+    queryKey: ['mobile-payments', filters],
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      api.get<Paginated<AdminMobilePaymentRowDTO>>('/v1/admin/mobile-payments', { ...filters, pageSize: 25 }),
+    refetchInterval: 30_000,
+  });
+}
+
+export function useMarkRefunded() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { paymentId: string; reference: string }) =>
+      api.post<MobilePaymentDTO>(`/v1/admin/mobile-payments/${input.paymentId}/refunded`, {
+        reference: input.reference,
+      }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['mobile-payments'] });
+      void qc.invalidateQueries({ queryKey: ['billing', 'overview'] });
+    },
   });
 }

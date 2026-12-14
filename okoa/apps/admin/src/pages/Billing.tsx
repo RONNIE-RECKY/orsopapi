@@ -10,6 +10,7 @@ import {
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { errorMessage } from '../api';
+import { RecordPayout } from '../components/RecordPayout';
 import { Badge, Loading, Notice, PageHeader, Pager, Spinner } from '../components/ui';
 import { formatDate, formatDateTime, STANDING_TONE } from '../format';
 import { useBillingAccounts, useBillingOverview, useDecidePayment } from '../queries';
@@ -24,31 +25,117 @@ export function Billing() {
     <div className="stack" style={{ gap: 24 }}>
       <PageHeader
         title="Billing"
-        subtitle="Partner subscriptions and service fees. Drivers pay partners directly and are never charged by Okoa."
+        subtitle="Partner subscriptions and fees, and money drivers paid through the app that Okoa holds for partners until it is paid out."
       />
       {overview.data ? <Totals overview={overview.data} /> : <Loading />}
       {overview.data?.pendingPayments.length ? <PendingPayments overview={overview.data} /> : null}
+      {overview.data?.payoutsDue.length ? <PayoutsDue overview={overview.data} /> : null}
       <Accounts />
     </div>
   );
 }
 
 function Totals({ overview: o }: { overview: AdminBillingOverviewDTO }) {
-  const tiles = [
-    { label: 'Outstanding balance', value: formatMoney(o.outstanding, o.currency), highlight: false },
-    { label: 'Collected this month', value: formatMoney(o.collectedThisMonth, o.currency), highlight: false },
-    { label: 'Service fees this month', value: formatMoney(o.feesThisMonth, o.currency), highlight: false },
-    { label: 'Subscriptions this month', value: formatMoney(o.subscriptionsThisMonth, o.currency), highlight: false },
+  const tiles: { label: string; value: string; highlight?: boolean; to?: string }[] = [
+    { label: 'Partners owe Okoa', value: formatMoney(o.outstanding, o.currency) },
+    { label: 'Okoa owes partners', value: formatMoney(o.owedToPartners, o.currency), highlight: o.owedToPartners > 0 },
+    {
+      label: 'Refunds to send',
+      value: o.refundsDue.toLocaleString(),
+      highlight: o.refundsDue > 0,
+      to: '/payments?status=refund_due',
+    },
+    { label: 'Partner payments this month', value: formatMoney(o.collectedThisMonth, o.currency) },
+    { label: 'Service fees this month', value: formatMoney(o.feesThisMonth, o.currency) },
+    { label: 'Subscriptions this month', value: formatMoney(o.subscriptionsThisMonth, o.currency) },
     { label: 'Paused for non-payment', value: o.overdueProviders.toLocaleString(), highlight: o.overdueProviders > 0 },
   ];
   return (
     <div className="grid-stats">
-      {tiles.map((t) => (
-        <div key={t.label} className={`card stat${t.highlight ? ' highlight' : ''}`}>
-          <span className="muted">{t.label}</span>
-          <span className="value money">{t.value}</span>
-        </div>
-      ))}
+      {tiles.map((t) => {
+        const className = `card stat${t.highlight ? ' highlight' : ''}`;
+        const body = (
+          <>
+            <span className="muted">{t.label}</span>
+            <span className="value money">{t.value}</span>
+          </>
+        );
+        return t.to ? (
+          <Link key={t.label} to={t.to} className={className}>
+            {body}
+          </Link>
+        ) : (
+          <div key={t.label} className={className}>
+            {body}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function PayoutsDue({ overview }: { overview: AdminBillingOverviewDTO }) {
+  const [paying, setPaying] = useState<string | null>(null);
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h2>Payouts due</h2>
+        <span className="muted small">
+          Money drivers paid in the app for jobs and orders, less Okoa’s fees and anything the partner owes.
+        </span>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Business</th>
+              <th style={{ textAlign: 'right' }}>Okoa owes</th>
+              <th>Pay to</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {overview.payoutsDue.map((p) =>
+              paying === p.providerId ? (
+                <tr key={p.providerId}>
+                  <td colSpan={4}>
+                    <div style={{ maxWidth: 420 }}>
+                      <div className="cell-title" style={{ marginBottom: 8 }}>
+                        {p.businessName}
+                      </div>
+                      <RecordPayout
+                        providerId={p.providerId}
+                        owed={p.amount}
+                        currency={overview.currency}
+                        payoutPhone={p.payoutPhone}
+                        onDone={() => setPaying(null)}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={p.providerId}>
+                  <td>
+                    <Link to={`/providers/${p.providerId}`} className="cell-title">
+                      {p.businessName}
+                    </Link>
+                  </td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    {formatMoney(p.amount, overview.currency)}
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{p.payoutPhone ? formatPhone(p.payoutPhone) : '—'}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <button className="btn small success" onClick={() => setPaying(p.providerId)}>
+                      Record payout
+                    </button>
+                  </td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -246,7 +333,7 @@ function Accounts() {
                   </td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {r.balance < 0 ? (
-                      <span style={{ color: 'var(--success)' }}>{formatMoney(-r.balance, 'UGX')} credit</span>
+                      <span style={{ color: 'var(--success)' }}>{formatMoney(-r.balance, 'UGX')} owed to them</span>
                     ) : (
                       formatMoney(r.balance, 'UGX')
                     )}

@@ -91,3 +91,10 @@ export const WalletIcon = (p: IconProps) => (
     <path d="M16 13.5h.01" />
   </svg>
 );
+
+export const PhoneIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2" />
+    <path d="M10.5 18.5h3" />
+  </svg>
+);

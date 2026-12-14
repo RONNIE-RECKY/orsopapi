@@ -1,4 +1,11 @@
-import { formatMoney, formatPhone, ORDER_STATUSES, type OrderStatus } from '@okoa/shared';
+import {
+  formatMoney,
+  formatPhone,
+  ORDER_PAYMENT_WINDOW_MINUTES,
+  ORDER_STATUSES,
+  SETTLEMENT_METHOD_LABEL,
+  type OrderStatus,
+} from '@okoa/shared';
 import { useSearchParams } from 'react-router';
 import { Badge, PageHeader, Pager, Spinner } from '../components/ui';
 import { formatDateTime, ORDER_LABEL, ORDER_TONE } from '../format';
@@ -27,7 +34,7 @@ export function Orders() {
     <div>
       <PageHeader
         title="Shop orders"
-        subtitle="Parts and service orders placed with partner businesses. Shops that do not answer within 24 hours are cancelled automatically."
+        subtitle={`Parts and service orders placed with partner businesses. Orders paid in the app reach the shop once paid and are dropped if not paid within ${ORDER_PAYMENT_WINDOW_MINUTES} minutes. Shops that do not answer within 24 hours are cancelled automatically.`}
       />
 
       <div className="toolbar">
@@ -63,6 +70,7 @@ export function Orders() {
                   <th>Shop</th>
                   <th>Driver</th>
                   <th style={{ textAlign: 'right' }}>Total</th>
+                  <th>Payment</th>
                   <th style={{ textAlign: 'right' }}>Fee</th>
                   <th>Placed</th>
                 </tr>
@@ -81,6 +89,12 @@ export function Orders() {
                     <td>{o.providerName}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{formatPhone(o.customerPhone)}</td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatMoney(o.total, 'UGX')}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {SETTLEMENT_METHOD_LABEL[o.paymentMethod]}
+                      {o.paymentMethod === 'mobile_money' ? (
+                        <div className="muted small">{o.paidAt ? 'Paid' : 'Not paid'}</div>
+                      ) : null}
+                    </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       {o.serviceFee ? formatMoney(o.serviceFee, 'UGX') : <span className="muted">—</span>}
                     </td>

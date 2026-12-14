@@ -21,6 +21,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError, errorMessage, useSession } from '../api';
 import { BackIcon, ExternalIcon } from '../components/icons';
+import { RecordPayout } from '../components/RecordPayout';
 import { Badge, Loading, Notice, PageHeader } from '../components/ui';
 import {
   auditLabel,
@@ -551,7 +552,7 @@ function PricesPanel({ provider }: { provider: AdminProviderDetailDTO }) {
   );
 }
 
-type BillingAction = 'payment' | 'adjustment' | null;
+type BillingAction = 'payment' | 'payout' | 'adjustment' | null;
 
 function BillingPanel({ provider }: { provider: AdminProviderDetailDTO }) {
   const session = useSession();
@@ -585,7 +586,7 @@ function BillingPanel({ provider }: { provider: AdminProviderDetailDTO }) {
       </div>
       <div className="card-body stack" style={{ gap: 14 }}>
         <div>
-          <div className="muted small">{billing.balance < 0 ? 'Credit' : 'Balance owed'}</div>
+          <div className="muted small">{billing.balance < 0 ? 'Okoa owes them' : 'Balance owed'}</div>
           <div style={{ fontSize: 22, fontWeight: 700 }}>
             {formatMoney(Math.abs(billing.balance), billing.plan.currency)}
           </div>
@@ -603,6 +604,12 @@ function BillingPanel({ provider }: { provider: AdminProviderDetailDTO }) {
           ) : null}
           <dt>Fees this month</dt>
           <dd>{formatMoney(billing.feesThisMonth, billing.plan.currency)}</dd>
+          {billing.collectedThisMonth ? (
+            <>
+              <dt>Paid in the app</dt>
+              <dd>{formatMoney(billing.collectedThisMonth, billing.plan.currency)} this month</dd>
+            </>
+          ) : null}
           <dt>Pays with ref.</dt>
           <dd>{billing.instructions.accountReference}</dd>
         </dl>
@@ -628,10 +635,23 @@ function BillingPanel({ provider }: { provider: AdminProviderDetailDTO }) {
 
         {action === 'payment' ? (
           <RecordPayment providerId={provider.id} onDone={() => setAction(null)} />
+        ) : action === 'payout' ? (
+          <RecordPayout
+            providerId={provider.id}
+            owed={-billing.balance}
+            currency={billing.plan.currency}
+            payoutPhone={provider.contactPhone ?? provider.ownerPhone}
+            onDone={() => setAction(null)}
+          />
         ) : action === 'adjustment' ? (
           <Adjust providerId={provider.id} onDone={() => setAction(null)} />
         ) : (
           <div className="row">
+            {billing.balance < 0 ? (
+              <button className="btn small success" onClick={() => setAction('payout')}>
+                Record a payout
+              </button>
+            ) : null}
             <button className="btn small" onClick={() => setAction('payment')}>
               Record a payment
             </button>

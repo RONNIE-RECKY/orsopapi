@@ -2,6 +2,7 @@ import {
   DOCUMENT_CONFIG,
   type BillingStanding,
   type DocumentType,
+  type MobilePaymentStatus,
   type OrderStatus,
   type PaymentStatus,
   type ProviderStatus,
@@ -42,6 +43,7 @@ export const REQUEST_LABEL: Record<RequestStatus, string> = {
 };
 
 export const ORDER_TONE: Record<OrderStatus, Tone> = {
+  awaiting_payment: 'neutral',
   placed: 'warning',
   accepted: 'info',
   ready: 'brand',
@@ -52,6 +54,7 @@ export const ORDER_TONE: Record<OrderStatus, Tone> = {
 };
 
 export const ORDER_LABEL: Record<OrderStatus, string> = {
+  awaiting_payment: 'Awaiting payment',
   placed: 'Placed',
   accepted: 'Accepted',
   ready: 'Ready',
@@ -72,6 +75,14 @@ export const PAYMENT_TONE: Record<PaymentStatus, Tone> = {
   pending: 'warning',
   confirmed: 'success',
   failed: 'danger',
+};
+
+export const MOBILE_PAYMENT_TONE: Record<MobilePaymentStatus, Tone> = {
+  pending: 'info',
+  successful: 'success',
+  failed: 'danger',
+  refund_due: 'warning',
+  refunded: 'neutral',
 };
 
 const dateOnly = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });

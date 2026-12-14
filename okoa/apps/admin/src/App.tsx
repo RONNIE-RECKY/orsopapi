@@ -23,6 +23,7 @@ const router = createBrowserRouter([
       { path: 'live', lazy: async () => ({ Component: (await import('./pages/Live')).Live }) },
       { path: 'requests', lazy: async () => ({ Component: (await import('./pages/Requests')).Requests }) },
       { path: 'orders', lazy: async () => ({ Component: (await import('./pages/Orders')).Orders }) },
+      { path: 'payments', lazy: async () => ({ Component: (await import('./pages/Payments')).Payments }) },
       { path: 'billing', lazy: async () => ({ Component: (await import('./pages/Billing')).Billing }) },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
