@@ -12,8 +12,8 @@ Each group of users gets its own app. Nobody picks a role inside the app.
 | Folder | App | For | Main screens |
 |--------|-----|-----|--------------|
 | `buyer/` | **Katale** | Households, offices | Onboarding, home feed with nearby markets, product page with kg selector and vendor comparison, market and stall pages, basket, checkout (MoMo, Airtel, cash), order tracking with a delivery code |
-| `seller/` | **Katale Seller** | Market stall owners | Sign in, today dashboard with open/closed switch, orders (new → packing → done), weigh-and-tick packing list, stock with price and kg editing, add food items |
-| `rider/` | **Katale Rider** | Boda boda riders | Sign in, online switch, jobs with pickup and drop-off, step-by-step job (go to market → collect each stall's bag → deliver with the 4-digit code), earnings |
+| `seller/` | **Katale Seller** | Market stall owners | Sign in, today dashboard with open/closed switch and earnings summary, orders (new → packing → done), weigh-and-tick packing list, **inventory** (amount on hand, value at cost, low-stock alerts, received / spoilt / count, history; packing deducts stock), **earnings** (today, 7 days, this month, last month: day-by-day chart, profit breakdown, best sellers, MoMo payouts), add food items |
+| `rider/` | **Katale Rider** | Boda boda riders and car drivers | Sign in, online switch, jobs for your vehicle (cars get loads over 40 kg) with pickup, drop-off, weight and heavy-load pay, step-by-step job (go to market → collect each stall's bag → deliver with the 4-digit code), earnings |
 | `admin/` | **Katale Admin** | Operations team (web) | Live order board, approvals for stalls and riders, sales by market, vendors, riders, all orders |
 
 `index.html` is a launcher that links to the four apps and shows how one order moves between them.
@@ -45,6 +45,7 @@ katale-app/
 ## Design notes
 
 - **Weights:** weighed items sell in 0.5 kg steps, with ½, 1, 2 and 5 kg shortcuts. The kg amount appears on the product page, basket, seller packing list, rider bag check and receipt.
+- **Heavy goods:** the basket shows the total weight per market and lets the buyer choose boda or car. On a boda, loads over 20 kg cost UGX 300 per extra kg, and over 40 kg only a car is offered. Sign in to the rider app as *Mugisha Paul* to see car jobs.
 - **Motion:** screens slide in and out, sheets rise from the bottom, and the basket badge bounces when you add something. All motion is turned off when the phone's "reduce motion" setting is on.
 - **Photos:** real photos of food, many taken in Ugandan markets, from Wikimedia Commons under Creative Commons licences. Every credit is listed in the buyer app (Account) and in `img/credits.json`. Before launch, replace them with our own photos from the pilot markets.
 - **Local names:** Luganda names are shown where we are confident of them. Check them with vendors during field research.

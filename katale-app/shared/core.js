@@ -18,7 +18,7 @@ K.P=[
 ['suk','Sukuma wiki','','veg','bundle',1000,'#2f7d3a'],['nak','Nakati','','veg','bundle',1000,'#3f8f4a'],['dod','Dodo (amaranth)','Doodo','veg','bundle',1000,'#4a7a2c'],
 ['bil','Eggplant','Bbiringanya','veg','kg',2500,'#5b2a6e'],['car','Carrots','Kaloti','veg','kg',3000,'#f08a24'],['gpe','Green pepper','','veg','kg',5000,'#3fa34d'],['ntu','Garden eggs','Entula','veg','kg',3000,'#c9d36a'],
 ['ndz','Sweet bananas','Ndizi','fruit','bunch',5000,'#f6c437'],['pin','Pineapple','Nnaanansi','fruit','each',4000,'#e6a817'],['man','Mangoes','Muyembe','fruit','kg',3000,'#f4a316'],
-['pas','Passion fruit','Butunda','fruit','kg',6000,'#6b2d5c'],['avo','Avocado','Ovakedo','fruit','each',1000,'#4f7a28'],['wat','','','fruit','each',8000,'#3c8d3f'],
+['pas','Passion fruit','Butunda','fruit','kg',6000,'#6b2d5c'],['avo','Avocado','Ovakedo','fruit','each',1000,'#4f7a28'],['wat','Watermelon','','fruit','each',8000,'#3c8d3f'],
 ['jak','Jackfruit','Ffene','fruit','piece',5000,'#c8b02e'],['ora','Oranges','Michungwa','fruit','kg',3500,'#f59b1b'],['pap','Papaya','Paapaali','fruit','each',3000,'#f2803a'],
 ['mat','Matooke','Matooke','staple','bunch',25000,'#6d9b2e'],['ipo','Irish potatoes','','staple','kg',2500,'#c79a5b'],['spo','Sweet potatoes','Lumonde','staple','kg',2000,'#b4573a'],
 ['cas','Cassava','Muwogo','staple','kg',1500,'#d8c7a3'],['yam','Yams','','staple','kg',3500,'#8a6a4a'],
@@ -30,6 +30,9 @@ K.P=[
 ['gin','Ginger','Tangawuzi','spice','kg',6000,'#d4a55a'],['gar','Garlic','','spice','kg',10000,'#cfc2a8'],['chi','Hot pepper','Kamulali','spice','250 g',1500,'#d7261e'],
 ['dha','Coriander','Dhania','spice','bundle',500,'#4c9a3c'],['lem','Lemongrass','Ekisubi','spice','bundle',1000,'#9fbf5a']
 ].map(([id,n,lg,cat,unit,price,c])=>({id,n,lg,cat,unit,price,c}));
+// Approximate weight in kg of one unit, for items not sold by the kilo (used for delivery pricing)
+const UW={cab:1.5,suk:.5,nak:.5,dod:.5,ndz:3,pin:1.5,avo:.3,wat:6,jak:8,pap:1.5,mat:20,gnp:.5,smf:.5,egs:2,chk:2,chi:.25,dha:.2,lem:.3};
+K.P.forEach(p=>p.w=p.unit==='kg'?1:(UW[p.id]||1));
 
 // Approximate locations; f = the market's usual price level (sample)
 K.MK=[
@@ -55,7 +58,8 @@ const ARCH=[
 ['Fish & Eggs',['til','muk','smf','egs','bef','chk']],
 ['Fresh Corner',['tom','oni','gin','gar','chi','lem','dha','avo','ipo','cab']]];
 const NAMES=['Nakato','Okello','Namusoke','Ssemakula','Achieng','Kato','Nabirye','Mukasa','Akello','Wasswa','Babirye','Tumusiime','Atim','Kizza','Nalwoga','Opio','Namubiru','Byaruhanga','Amongin','Lubega','Nansubuga','Kigozi','Auma','Mugisha'];
-K.RIDERS=[{id:'r1',n:'Kato Joseph',bike:'UEX 412K'},{id:'r2',n:'Ssali Moses',bike:'UFB 087Q'},{id:'r3',n:'Atim Rose',bike:'UEW 931B'}];
+K.RIDERS=[{id:'r1',n:'Kato Joseph',bike:'UEX 412K',veh:'bike'},{id:'r2',n:'Ssali Moses',bike:'UFB 087Q',veh:'bike'},{id:'r3',n:'Atim Rose',bike:'UEW 931B',veh:'bike'},
+  {id:'r4',n:'Mugisha Paul',bike:'UBK 233T',veh:'car',model:'Toyota Probox'}];
 K.STEPS=[['placed','Order placed'],['packing','Vendors packing'],['ready','Ready for pickup'],['picked','On the way'],['delivered','Delivered']];
 K.STI=Object.fromEntries(K.STEPS.map((s,i)=>[s[0],i]));
 K.NONFOOD=/shirt|dress|shoe|cloth|trouser|jean|bag|phone|charger|radio|tv|television|batter|cable|bulb|laptop|earphone|speaker|soap|sandal|kitenge|gomesi|watch|perfume|lotion|sim card|airtime/i;
@@ -77,12 +81,24 @@ K.unitLabel=p=>K.isKg(p)?'per kg':'per '+p.unit;
 
 // ---------- distance and fees
 K.km=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dg=r(b.lng-a.lng);const h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))*1.3};
-K.fee=k=>Math.max(3000,Math.round((2000+k*1200)/500)*500);
+K.fee=k=>Math.max(3000,Math.round((2000+k*1200)/500)*500);   // standard boda fee by distance
+const r5=n=>Math.round(n/500)*500;
+// ---------- heavy goods: a boda carries up to 20 kg at the normal fee, 20–40 kg with a heavy-load charge,
+// and nothing over 40 kg. A car takes any load for a higher fee.
+K.BIKE_FREE=20;K.BIKE_MAX=40;K.HEAVY_PER_KG=300;
+K.VEH={bike:'Boda boda',car:'Car'};
+K.kgOf=items=>items.reduce((a,x)=>a+x.qty*(K.prod(x.pid).w||1),0);
+K.kgLabel=kg=>(kg<10&&kg%1?kg.toFixed(1):Math.round(kg))+' kg';
+K.heavy=kg=>kg>K.BIKE_FREE?r5((kg-K.BIKE_FREE)*K.HEAVY_PER_KG):0;
+K.carFee=k=>Math.max(12000,r5(7000+k*2200));
+K.delivery=(km,kg,veh)=>veh==='car'?{veh,fee:K.carFee(km),heavy:0,ok:true}:{veh:'bike',fee:K.fee(km)+K.heavy(kg),heavy:K.heavy(kg),ok:kg<=K.BIKE_MAX};
+// the cheaper allowed vehicle for a load
+K.bestVeh=(km,kg)=>{const b=K.delivery(km,kg,'bike'),c=K.delivery(km,kg,'car');return b.ok&&b.fee<=c.fee?'bike':'car'};
 K.service=sub=>Math.round(sub*.05/100)*100;
 K.eta=k=>Math.round(35+k*6);
 
 // ---------- store
-const KEY='katale-store-v2';
+const KEY='katale-store-v2';const VER=3;
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const rp=p=>p<5000?Math.round(p/100)*100:Math.round(p/500)*500;
 K.prod=id=>K.P.find(p=>p.id===id)||(K.S&&K.S.extra.find(p=>p.id===id))||{id,n:'Item',lg:'',cat:'veg',unit:'kg',price:0,c:'#888'};
@@ -96,7 +112,7 @@ function seed(){
       phone:'+256 700 555 '+(100+V.length),rating:+(4+r()*.9).toFixed(1),active:true,open:true,
       items:items.map(pid=>({pid,price:rp(K.prod(pid).price*m.f*(.88+r()*.3)),stock:r()>.08,avail:K.isKg(K.prod(pid))?Math.round(10+r()*60):Math.round(5+r()*30)}))});
   }));
-  const S={v:2,vendors:V,orders:[],seq:1040,extra:[],
+  const S={v:VER,vendors:V,orders:[],seq:1040,extra:[],
     riders:K.RIDERS.map((x,i)=>({...x,online:i<2,rating:+(4.5+i*.1).toFixed(1)})),
     apps:[{id:'a1',kind:'vendor',n:"Nambooze's Greens",owner:'Nambooze Harriet',phone:'+256 700 555 190',mk:'nti',stall:'C12',cat:'veg',ts:Date.now()-36e5*5},
           {id:'a2',kind:'rider',n:'Opio David',phone:'+256 700 555 191',bike:'UFA 220M',ts:Date.now()-36e5*2}]};
@@ -118,9 +134,22 @@ function seed(){
   mk('bug',[[0,'tom',1],[5,'gin',.5]],'Joseph W.','Muyenga','delivered',false,300,'r1');
   mk('kal',[[2,'mat',1],[2,'ipo',3]],'Faith N.','Kawempe','delivered',false,420,'r2');
   mk('wan',[[1,'man',2],[3,'ric',5]],'You','Kololo','delivered',true,1500,'r2');
-  return S;
+  mk('kal',[[2,'mat',2],[3,'pos',10]],'Kampala Hope School','Kawempe','ready',false,26);
+  return migrate(S);
 }
-K.load=()=>{try{K.S=JSON.parse(localStorage.getItem(KEY))}catch(e){K.S=null}if(!K.S||K.S.v!==2)K.S=seed();return K.S};
+// Bring an older saved store up to date instead of wiping it
+function migrate(S){
+  S.vendors.forEach((v,vi)=>v.items.forEach(i=>{const p=K.prod(i.pid);
+    if(i.cost==null)i.cost=rp(i.price*.68);
+    if(i.low==null)i.low=K.isKg(p)?5:3;
+    if(i.avail==null)i.avail=K.isKg(p)?20:10;
+    if(!i.log)i.log=[{t:'in',q:i.avail,cost:i.cost,ts:new Date().setHours(6,30,0,0)}];}));
+  S.riders.forEach(r=>{if(!r.veh)r.veh='bike'});
+  K.RIDERS.forEach(x=>{if(!S.riders.find(r=>r.id===x.id))S.riders.push({...x,online:true,rating:4.8})});
+  S.orders.forEach(o=>{if(o.kg==null)o.kg=+K.kgOf(o.items).toFixed(1);if(!o.veh){o.veh=o.kg>K.BIKE_MAX?'car':'bike';const d=K.delivery(o.km,o.kg,o.veh);o.fee=d.fee;o.heavy=d.heavy}});
+  S.v=VER;return S;
+}
+K.load=()=>{try{K.S=JSON.parse(localStorage.getItem(KEY))}catch(e){K.S=null}if(!K.S||!K.S.v||K.S.v<2)K.S=seed();else if(K.S.v<VER)migrate(K.S);return K.S};
 K.save=()=>{try{localStorage.setItem(KEY,JSON.stringify(K.S))}catch(e){}};
 K.reset=()=>{try{localStorage.removeItem(KEY)}catch(e){}K.S=seed();K.save()};
 // Live updates when another app (another tab) changes the store
@@ -130,6 +159,24 @@ K.pref=(app,def)=>{let v;try{v=JSON.parse(localStorage.getItem('katale-'+app))}c
 K.savePref=(app,v)=>{try{localStorage.setItem('katale-'+app,JSON.stringify(v))}catch(e){}};
 
 K.vend=id=>K.S.vendors.find(v=>v.id===id);
+
+// ---------- vendor earnings
+// Local calendar day key, e.g. 2026-12-14 (never toISOString: that is UTC)
+K.dk=d=>{d=new Date(d);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+K.COMMISSION=0;  // Katale's cut of food sales: 0% during the pilot
+// Sample sales history for days before today, generated the same way every time (not stored)
+const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
+K.histDay=(v,key)=>{const d=new Date(key+'T12:00:00'),r=rng(hash(v.id+key)),wk=d.getDay(),f=wk===6?1.5:wk===0?.6:1;
+  const n=Math.round((2+r()*5)*f),top={};let s=0,kg=0,cost=0;
+  for(let i=0;i<n;i++){const it=v.items[Math.floor(r()*v.items.length)];if(!it)continue;const p=K.prod(it.pid),q=K.isKg(p)?(1+Math.floor(r()*6))/2*2:1+Math.floor(r()*3);
+    const amt=it.price*q;s+=amt;cost+=(it.cost||it.price*.68)*q;if(K.isKg(p))kg+=q;top[it.pid]=(top[it.pid]||0)+amt}
+  return {o:n,s,kg,cost,waste:r()<.12?Math.round(r()*8)*500:0,top}};
+// One day of a vendor's earnings: sample history plus real delivered orders on that day
+K.vendorDay=(v,key)=>{const today=K.dk(Date.now()),d=key<today&&new Date(key)>=new Date(v.since||'2026-09-01')?K.histDay(v,key):{o:0,s:0,kg:0,cost:0,waste:0,top:{}};
+  K.S.orders.filter(o=>o.status==='delivered'&&K.dk((o.log||[]).find(l=>l.s==='delivered')?.ts||o.ts)===key).forEach(o=>{const xs=o.items.filter(x=>x.vid===v.id);if(!xs.length)return;d.o++;
+    xs.forEach(x=>{const p=K.prod(x.pid),it=v.items.find(i=>i.pid===x.pid),amt=x.price*x.qty;d.s+=amt;d.cost+=(it?.cost||x.price*.68)*x.qty;if(K.isKg(p))d.kg+=x.qty;d.top[x.pid]=(d.top[x.pid]||0)+amt})});
+  if(key===today)v.items.forEach(i=>(i.log||[]).forEach(l=>{if(l.t==='waste'&&K.dk(l.ts)===key)d.waste+=l.q*(l.cost||i.cost||0)}));
+  return d};
 K.rider=id=>K.S.riders.find(r=>r.id===id);
 K.order=id=>K.S.orders.find(o=>o.id===id);
 K.setStatus=(o,s)=>{o.status=s;(o.log||(o.log=[])).push({s,ts:Date.now()})};

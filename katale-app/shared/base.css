@@ -128,3 +128,12 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand2);
 .scroll{overflow-x:auto}
 .credit{font-size:12px;color:var(--mute);padding:16px 0}
 .credit a{color:inherit}
+
+/* delivery vehicle picker */
+.ship{border-top:1px solid var(--line);margin-top:10px;padding-top:12px;display:grid;gap:10px}
+.vopts{display:grid;gap:8px}
+.vopt{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;padding:10px 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);transition:border-color .2s,background .2s,transform .15s}
+.vopt svg{width:28px;height:28px;color:var(--brand2)}
+.vopt[aria-checked=true]{border-color:var(--brand2);background:color-mix(in srgb,var(--brand2) 10%,var(--card))}
+.vopt:active{transform:scale(.98)}
+.vopt:disabled{opacity:.5;cursor:not-allowed}

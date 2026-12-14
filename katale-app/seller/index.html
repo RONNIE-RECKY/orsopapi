@@ -38,6 +38,30 @@
 .pgrid button{display:grid;gap:4px;font-size:12.5px;font-weight:600;text-align:center;line-height:1.2}
 .pgrid .ph{aspect-ratio:1;border-radius:14px;box-shadow:0 0 0 2px transparent;transition:box-shadow .2s}
 .pgrid button[aria-pressed=true] .ph{box-shadow:0 0 0 3px var(--brand2)}
+.hero2{background:#0e3524;color:#fff;border-radius:22px;padding:18px;display:grid;gap:6px}
+.hero2 .big{font-size:38px;font-weight:800;letter-spacing:-.02em;line-height:1.05}
+.hero2 .chg{font-size:13.5px;font-weight:700}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.trio div{background:rgba(255,255,255,.08);border-radius:14px;padding:10px}.trio b{display:block;font-size:17px}
+.chart{display:flex;align-items:flex-end;gap:3px;height:150px;margin-top:12px;padding-top:18px;position:relative}
+.chart button{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px;min-width:0}
+.chart i{width:100%;max-width:26px;border-radius:6px 6px 3px 3px;background:var(--brand2);min-height:3px;transform-origin:bottom;animation:grow .6s var(--ease) both}
+.chart button[aria-pressed=true] i{background:var(--yellow)}
+.chart small{font-size:10.5px;color:var(--mute);font-weight:600;height:14px}
+@keyframes grow{from{transform:scaleY(0)}}
+.brk div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}.brk div:last-child{border:0}
+.brk .net{font-weight:800;font-size:17px}
+.hbar{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0}
+.hbar .ph{width:36px;height:36px;border-radius:10px}
+.hbar .t{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:4px}.hbar .t i{display:block;height:100%;background:var(--yellow);border-radius:4px}
+.lvl{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin-top:6px;max-width:180px}.lvl i{display:block;height:100%;border-radius:3px;background:var(--ok)}
+.lvl.low i{background:var(--yellow)}.lvl.out i{background:var(--red)}
+.mv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.mv .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-weight:800}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.acts button{display:grid;justify-items:center;gap:4px;padding:12px 6px;border-radius:16px;background:var(--soft);font-weight:700;font-size:13px;min-height:72px}
+.acts button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.acts svg{width:22px;height:22px}
 .login{min-height:100%;display:flex;flex-direction:column;background:#0e3524;color:#fff;padding:max(40px,env(safe-area-inset-top)) 22px 28px;gap:16px}
 .login .mark{width:64px;height:64px;border-radius:20px;background:var(--yellow);color:#0e3524;display:grid;place-items:center}
 .login .mark svg{width:36px;height:36px}
@@ -58,7 +82,7 @@
 {
 const {esc,ugx,$}=K;
 K.load();
-const ME=K.pref('seller',{vid:null,seg:'new',momo:''});
+const ME=K.pref('seller',{vid:null,seg:'new',momo:'',ep:'month',inv:'all',day:null});
 const saveMe=()=>K.savePref('seller',ME);
 const V=()=>K.vend(ME.vid);
 const mineOf=o=>o.items.filter(x=>x.vid===ME.vid);
@@ -70,7 +94,7 @@ let stack=[{s:'today',p:{}}];
 const go=(s,p={})=>{stack.push({s,p});draw(1)};
 const back=()=>{if(stack.length>1){stack.pop();draw(-1)}};
 const tab=s=>{stack=[{s,p:{}}];draw(0)};
-const TABS=[['today','Today','home'],['orders','Orders','orders'],['stock','My stock','box'],['account','Account','user']];
+const TABS=[['today','Today','home'],['orders','Orders','orders'],['stock','Inventory','box'],['earn','Earnings','wallet'],['account','Account','user']];
 const backBtn=`<button class="icon-btn" data-back aria-label="Back">${KI.back}</button>`;
 function draw(dir=0){
   if(!V())return login();
@@ -93,15 +117,17 @@ const SC={};
 SC.today=()=>{const v=V(),os=myOrders(),nNew=os.filter(o=>segOf(o)==='new').length,nPack=os.filter(o=>segOf(o)==='packing').length;
   const sales=os.filter(o=>o.status!=='cancelled'&&today(o.ts)).flatMap(mineOf).reduce((a,x)=>a+x.price*x.qty,0);
   const kg=os.filter(o=>o.status!=='cancelled'&&today(o.ts)).flatMap(mineOf).filter(x=>K.isKg(K.prod(x.pid))).reduce((a,x)=>a+x.qty,0);
-  const out=v.items.filter(i=>!i.stock).length;
+  const out=v.items.filter(i=>!i.stock).length,low=v.items.filter(i=>i.stock&&i.avail<=i.low),td=K.vendorDay(v,K.dk(Date.now())),mtd=range('month').reduce((a,k)=>a+net(K.vendorDay(v,k)),0);
   return {cls:'dark',bar:`<span class="brandmark">Katale <i>SELLER</i></span><button class="icon-btn" data-tab="orders" aria-label="Orders">${KI.bell}${nNew?`<span class="dot" style="top:-4px;left:auto;right:-4px">${nNew}</span>`:''}</button>`,
   html:`<div class="top"><p style="color:#cfe3d6" class="b">${esc(K.MKM[v.mk].n)} · stall ${esc(v.stall)}</p><h1 style="font-size:28px;margin-top:4px">${esc(v.n)}</h1>
   <div class="openrow"><span><b>${v.open!==false?'Open for orders':'Closed'}</b><br><span class="sm" style="color:#cfe3d6">${v.open!==false?'Buyers can order from your stall':'Buyers cannot see your stall'}</span></span><button class="toggle" data-open aria-pressed="${v.open!==false}" aria-label="Stall open"></button></div></div>
   <div class="kpis rise" style="margin-top:16px"><button class="kpi ${nNew?'hot':''}" data-gseg="new" style="text-align:left"><span class="sm mute">New orders</span><b>${nNew}</b></button><button class="kpi" data-gseg="packing" style="text-align:left"><span class="sm mute">Packing</span><b>${nPack}</b></button>
   <div class="kpi"><span class="sm mute">Sales today</span><b>${ugx(sales).replace('UGX ','')}</b><span class="sm mute">UGX</span></div><div class="kpi"><span class="sm mute">Weighed today</span><b>${kg%1?kg.toFixed(1):kg} kg</b><span class="sm mute">${out} item${out===1?'':'s'} sold out</span></div></div>
+  <button class="card row sb" style="width:100%;margin-top:10px;text-align:left" data-tab="earn"><span><span class="sm mute">Earned today</span><br><b style="font-size:22px">${ugx(net(td))}</b></span><span style="text-align:right"><span class="sm mute">This month</span><br><b style="font-size:22px">${ugx(mtd)}</b></span>${KI.next}</button>
+  ${low.length||out?`<button class="card row" style="width:100%;margin-top:10px;text-align:left;background:light-dark(#fff3cc,#2d2a14)" data-invgo="low"><span class="icon-btn" style="box-shadow:none;background:var(--yellow);color:#1b1a10">${KI.box}</span><span class="grow"><b>${low.length} running low${out?`, ${out} sold out`:''}</b><br><span class="sm mute">${low.slice(0,3).map(i=>esc(K.prod(i.pid).n)+' ('+esc(amt(K.prod(i.pid),i.avail))+')').join(', ')}</span></span>${KI.next}</button>`:''}
   ${nNew?`<div class="sec"><h2>Waiting for you</h2><a data-gseg="new">See all</a></div><div class="stack-y">${os.filter(o=>segOf(o)==='new').slice(0,2).map(ocard).join('')}</div>`:`<div class="card" style="margin-top:16px;display:flex;gap:12px;align-items:center"><span class="icon-btn" style="background:var(--soft);box-shadow:none">${KI.check}</span><span><b>You're all caught up</b><br><span class="sm mute">New orders will appear here and ring your phone.</span></span></div>`}
-  <div class="sec"><h2>Quick prices</h2><a data-tab="stock">All stock</a></div>
-  <div class="stack-y">${v.items.slice(0,4).map((i,ix)=>srow(i,ix)).join('')}</div>`};
+  <div class="sec"><h2>Quick prices</h2><a data-tab="stock">Inventory</a></div>
+  <div>${v.items.slice(0,4).map((i,ix)=>srow(i,ix)).join('')}</div>`};
 };
 const ocard=o=>{const xs=mineOf(o),sub=xs.reduce((a,x)=>a+x.price*x.qty,0),sg=segOf(o);
   return `<div class="card ord"><div class="row sb"><b>${sg==='new'?'<span class="new"></span>':''}${esc(o.id)}</b><span class="sm mute">${K.ago(o.ts)}</span></div>
@@ -120,20 +146,69 @@ SC.pack=({id})=>{const o=K.order(id),xs=mineOf(o),done=o.ticks?.[ME.vid]||[],all
   <div style="height:90px"></div><div class="dock">
   <button class="btn full ${all?'r':''}" data-ready="${o.id}" ${all?'':'disabled'}>${all?'Packed: call a rider':`Tick all ${xs.length} items to finish`}</button></div>`}};
 
-const srow=(i,ix)=>{const p=K.prod(i.pid);return `<button class="srow ${i.stock?'':'off'}" data-edit="${ix}">${K.photo(p)}<span><b>${esc(p.n)}</b><br><span class="sm mute">${i.stock?`${i.avail??'–'} ${K.isKg(p)?'kg':esc(p.unit)} available`:'Sold out'}</span></span><span style="text-align:right"><span class="price">${ugx(i.price)}</span><br><span class="per">${K.unitLabel(p)}</span></span></button>`};
-SC.stock=()=>{const v=V();return {title:'My stock',bar:`<span class="t">My stock</span><button class="btn sm" data-addp>${KI.plus.replace('<svg','<svg width="18" height="18"')} Add item</button>`,
-  html:`<p class="sm mute" style="margin-bottom:6px">Tap an item to change its price or how much you have. Buyers see changes straight away.</p><div class="rise">${v.items.map((i,ix)=>srow(i,ix)).join('')}</div>`}};
+const amt=(p,q)=>K.isKg(p)?K.kgLabel(q):q+' '+p.unit;
+const state=i=>!i.stock||i.avail<=0?'out':i.avail<=i.low?'low':'ok';
+const srow=(i,ix)=>{const p=K.prod(i.pid),st=state(i);return `<button class="srow ${st==='out'?'off':''}" data-edit="${ix}">${K.photo(p)}<span><b>${esc(p.n)}</b><br><span class="sm ${st==='low'?'b':'mute'}" style="${st==='low'?'color:light-dark(#8a6400,#f6c437)':''}">${st==='out'?'Sold out':esc(amt(p,i.avail))+' left'+(st==='low'?' · running low':'')}</span>
+  <span class="lvl ${st}"><i style="width:${Math.min(100,i.avail/Math.max(i.low*4,1)*100)}%"></i></span></span><span style="text-align:right"><span class="price">${ugx(i.price)}</span><br><span class="per">${K.unitLabel(p)}</span></span></button>`};
+SC.stock=()=>{const v=V(),val=v.items.reduce((a,i)=>a+i.avail*(i.cost||0),0),low=v.items.filter(i=>state(i)==='low').length,out=v.items.filter(i=>state(i)==='out').length;
+  const f=v.items.map((i,ix)=>[i,ix]).filter(([i])=>ME.inv==='all'||state(i)===ME.inv);
+  return {title:'Inventory',bar:`<span class="t">Inventory</span><button class="btn sm" data-addp>${KI.plus.replace('<svg','<svg width="18" height="18"')} New item</button>`,
+  html:`<div class="kpis rise"><div class="kpi"><span class="sm mute">Stock value at cost</span><b>${ugx(val).replace('UGX ','')}</b><span class="sm mute">UGX · ${v.items.length} items</span></div>
+  <div class="kpi"><span class="sm mute">Needs restocking</span><b style="color:${low+out?'var(--redT)':'inherit'}">${low+out}</b><span class="sm mute">${low} low · ${out} sold out</span></div></div>
+  <div class="seg" style="margin-top:14px">${[['all','All'],['low','Low'],['out','Sold out']].map(([k,n])=>`<button data-inv="${k}" aria-pressed="${ME.inv===k}">${n}</button>`).join('')}</div>
+  <p class="sm mute">Sales come off your stock automatically when you pack an order. Record new stock, spoilt food and counts to keep it right.</p>
+  <div class="rise">${f.map(([i,ix])=>srow(i,ix)).join('')||`<div class="empty">${KI.check}<b>Nothing here</b></div>`}</div>`}};
+const range=p=>{const n=new Date(),out=[];let a,b;
+  if(p==='today'){a=b=new Date(n)}else if(p==='week'){b=new Date(n);a=new Date(n);a.setDate(a.getDate()-6)}
+  else if(p==='month'){a=new Date(n.getFullYear(),n.getMonth(),1);b=new Date(n)}else{a=new Date(n.getFullYear(),n.getMonth()-1,1);b=new Date(n.getFullYear(),n.getMonth(),0)}
+  for(const d=new Date(a);d<=b;d.setDate(d.getDate()+1))out.push(K.dk(d));return out};
+const prevRange=p=>{const r=range(p),len=r.length,f=new Date(r[0]+'T12:00:00'),out=[];for(let i=len;i>0;i--){const d=new Date(f);d.setDate(d.getDate()-i);out.push(K.dk(d))}return out};
+const net=d=>d.s*(1-K.COMMISSION);
+const sum=(v,keys)=>{const t={o:0,s:0,kg:0,cost:0,waste:0,top:{}};keys.forEach(k=>{const d=K.vendorDay(v,k);t.o+=d.o;t.s+=d.s;t.kg+=d.kg;t.cost+=d.cost;t.waste+=d.waste;for(const p in d.top)t.top[p]=(t.top[p]||0)+d.top[p]});return t};
+const PER=[['today','Today'],['week','7 days'],['month','This month'],['last','Last month']];
+const dlabel=(k,o)=>new Date(k+'T12:00:00').toLocaleDateString([],o);
+SC.earn=()=>{const v=V(),keys=range(ME.ep),t=sum(v,keys),pv=sum(v,prevRange(ME.ep)),chg=pv.s?Math.round((t.s-pv.s)/pv.s*100):null;
+  const days=keys.map(k=>({k,d:K.vendorDay(v,k)})),mx=Math.max(1,...days.map(x=>x.d.s)),sel=ME.day&&keys.includes(ME.day)?ME.day:null,sd=sel&&K.vendorDay(v,sel);
+  const pend=myOrders().filter(o=>['ready','picked'].includes(o.status)&&o.packed[v.id]).flatMap(mineOf).reduce((a,x)=>a+x.price*x.qty,0);
+  const tops=Object.entries(t.top).sort((a,b)=>b[1]-a[1]).slice(0,5),tm=Math.max(1,...tops.map(x=>x[1]));
+  const profit=net(t)-t.cost-t.waste,todayK=K.dk(Date.now());
+  const payouts=range('week').reverse().map(k=>({k,a:net(K.vendorDay(v,k))})).filter(x=>x.a>0||x.k===todayK);
+  return {title:'Earnings',html:`<div class="seg">${PER.map(([k,n])=>`<button data-ep="${k}" aria-pressed="${ME.ep===k}">${n}</button>`).join('')}</div>
+  <div class="hero2 rise"><span class="sm" style="color:#cfe3d6">${ME.ep==='today'?'Earned today':ME.ep==='week'?'Earned in the last 7 days':ME.ep==='month'?'Earned in '+dlabel(keys[0],{month:'long'}):'Earned in '+dlabel(keys[0],{month:'long',year:'numeric'})}</span>
+   <span class="big">${ugx(net(t))}</span>${chg!=null?`<span class="chg" style="color:${chg>=0?'#7fe0a8':'#ff9b8a'}">${chg>=0?'▲':'▼'} ${Math.abs(chg)}% vs the ${ME.ep==='today'?'day':'period'} before</span>`:''}
+   <div class="trio"><div><span class="sm" style="color:#cfe3d6">Orders</span><b>${t.o}</b></div><div><span class="sm" style="color:#cfe3d6">Weighed out</span><b>${K.kgLabel(t.kg)}</b></div><div><span class="sm" style="color:#cfe3d6">Per order</span><b>${ugx(t.o?t.s/t.o:0).replace('UGX ','')}</b></div></div></div>
+  ${pend&&ME.ep==='today'?`<div class="card row sb" style="margin-top:10px"><span><b>${ugx(pend)}</b> waiting for delivery</span><span class="tag y">Paid once delivered</span></div>`:''}
+  ${keys.length>1?`<div class="card" style="margin-top:12px"><div class="row sb"><h3>${sel?dlabel(sel,{weekday:'long',day:'numeric',month:'short'}):'Day by day'}</h3><span class="sm b">${sel?ugx(net(sd))+' · '+sd.o+' orders':'Tap a bar'}</span></div>
+   <div class="chart">${days.map(({k,d},i)=>`<button data-day="${k}" aria-pressed="${k===sel}" aria-label="${dlabel(k,{day:'numeric',month:'short'})}: ${ugx(net(d))}"><i style="height:${d.s/mx*100}%;animation-delay:${i*12}ms"></i><small>${keys.length<=7?dlabel(k,{weekday:'narrow'}):(i%5===0||i===keys.length-1?dlabel(k,{day:'numeric'}):'')}</small></button>`).join('')}</div></div>`:''}
+  <div class="card brk" style="margin-top:12px"><h3 style="margin-bottom:6px">Breakdown</h3>
+   <div><span class="mute">Food sold</span><span>${ugx(t.s)}</span></div><div><span class="mute">Katale commission</span><span>${K.COMMISSION?'−'+ugx(t.s*K.COMMISSION):'UGX 0 · free in the pilot'}</span></div>
+   <div class="net"><span>Your earnings</span><span>${ugx(net(t))}</span></div>
+   <div><span class="mute">Cost of the stock you sold</span><span>−${ugx(t.cost)}</span></div><div><span class="mute">Spoilt or thrown away</span><span>−${ugx(t.waste)}</span></div>
+   <div class="net"><span>Estimated profit</span><span style="color:${profit>=0?'var(--ok)':'var(--redT)'}">${ugx(profit)}</span></div></div>
+  ${tops.length?`<div class="card" style="margin-top:12px"><h3>Best sellers</h3>${tops.map(([pid,a])=>{const p=K.prod(pid);return `<div class="hbar">${K.photo(p)}<span><span class="row sb sm"><b>${esc(p.n)}</b><span>${ugx(a)}</span></span><span class="t"><i style="width:${a/tm*100}%"></i></span></span><span></span></div>`}).join('')}</div>`:''}
+  <div class="card" style="margin-top:12px"><h3>Payouts to Mobile Money</h3><p class="sm mute" style="margin:2px 0 6px">Sent every evening at 8pm${ME.momo?' to '+esc(ME.momo):'. Add your number in Account'}.</p>
+   ${payouts.map(x=>`<div class="mv"><span class="ic" style="background:${x.k===todayK?'var(--soft)':'light-dark(#d8f2e3,#163d29)'};color:var(--ok)">${KI.wallet.replace('<svg','<svg width="16" height="16"')}</span><span>${x.k===todayK?'Today, 8pm':dlabel(x.k,{weekday:'short',day:'numeric',month:'short'})}</span><span><b>${ugx(x.a)}</b> <span class="tag ${x.k===todayK?'y':'g'}">${x.k===todayK?'Pending':'Paid'}</span></span></div>`).join('')}</div>
+  <p class="credit">Earlier days are sample sales for this prototype.</p>`}};
 SC.account=()=>{const v=V();return {title:'Account',html:`<div class="card stack-y"><div><span class="sm mute">Stall</span><p class="b">${esc(v.n)}, ${esc(K.MKM[v.mk].n)} stall ${esc(v.stall)}</p></div><div><span class="sm mute">Phone</span><p class="b">${esc(v.phone)}</p></div><div><span class="sm mute">Rating from buyers</span><p class="b">${v.rating} out of 5</p></div></div>
   <div class="card stack-y" style="margin-top:12px"><h3>Get paid</h3><label class="field">Mobile Money number for payouts<input id="momo" type="tel" value="${esc(ME.momo)}" placeholder="07XX XXX XXX" data-momo></label><p class="sm mute">Money for delivered orders is sent every evening.</p></div>
   <div class="card" style="margin-top:12px"><h3>Food only</h3><p class="sm mute" style="margin-top:6px">Katale sells vegetables, fruits, matooke, grains, beans, fish, meat, eggs and spices. Clothes, electronics and household goods are not allowed.</p></div>
   <button class="btn full ghost" style="margin-top:14px" data-logout>Sign out</button>`}};
 
-function editSheet(ix){const i=V().items[ix],p=K.prod(i.pid),step=p.price>=5000?500:100;
-  K.sheet(`<div class="row" style="margin-bottom:14px">${K.photo(p,'','width:64px;height:64px;flex:none')}<div><h2>${esc(p.n)}</h2><span class="sm mute">${esc(K.CATN[p.cat])}</span></div></div>
-  <div class="stack-y"><div class="card row sb"><span><b>Price</b><br><span class="sm mute">${K.unitLabel(p)}</span></span><div class="stepper"><button data-pstep="-${step}" data-ix="${ix}">−</button><output>${ugx(i.price).replace('UGX ','')}</output><button data-pstep="${step}" data-ix="${ix}">+</button></div></div>
-  <div class="card row sb"><span><b>Available</b><br><span class="sm mute">${K.isKg(p)?'kilograms':esc(p.unit)} at your stall</span></span><div class="stepper"><button data-astep="-${K.isKg(p)?5:1}" data-ix="${ix}">−</button><output>${i.avail??0} ${K.isKg(p)?'kg':''}</output><button data-astep="${K.isKg(p)?5:1}" data-ix="${ix}">+</button></div></div>
-  <div class="card row sb"><span><b>In stock</b><br><span class="sm mute">Turn off when you run out</span></span><button class="toggle" data-stock="${ix}" aria-pressed="${i.stock}" aria-label="In stock"></button></div>
-  <div class="row"><button class="btn ghost" data-rm="${ix}">Remove</button><button class="btn grow" data-sheet-close>Done</button></div></div>`)}
+let act=null;
+const MV={in:['+','Received',KI.plus],sold:['−','Sold',KI.basket],waste:['−','Spoilt',KI.x],count:['=','Counted',KI.scale]};
+function editSheet(ix){const i=V().items[ix],p=K.prod(i.pid),step=p.price>=5000?500:100,u=K.isKg(p)?'kg':p.unit,st=state(i);
+  const form=act==='in'?`<label class="field">How much arrived (${esc(u)})<input id="q-in" type="number" inputmode="decimal" min="0" step="${K.isKg(p)?.5:1}" placeholder="e.g. ${K.isKg(p)?25:10}"></label><label class="field">What you paid ${esc(K.unitLabel(p))} (UGX)<input id="c-in" type="number" inputmode="numeric" min="0" step="100" value="${i.cost||''}"></label><button class="btn full" data-doin="${ix}">Add to stock</button>`
+   :act==='waste'?`<label class="field">How much spoilt or was thrown away (${esc(u)})<input id="q-w" type="number" inputmode="decimal" min="0" step="${K.isKg(p)?.5:1}"></label><button class="btn full r" data-dowaste="${ix}">Record spoilt stock</button>`
+   :act==='count'?`<label class="field">How much do you have right now? (${esc(u)})<input id="q-c" type="number" inputmode="decimal" min="0" step="${K.isKg(p)?.5:1}" value="${i.avail}"></label><button class="btn full" data-docount="${ix}">Save count</button>`:'';
+  K.sheet(`<div class="row" style="margin-bottom:14px">${K.photo(p,'','width:64px;height:64px;flex:none')}<div class="grow"><h2>${esc(p.n)}</h2><span class="sm mute">${esc(K.CATN[p.cat])}</span></div></div>
+  <div class="card row sb" style="margin-bottom:10px"><span><span class="sm mute">In stock now</span><br><b style="font-size:26px">${esc(amt(p,i.avail))}</b></span><span style="text-align:right"><span class="sm mute">Worth at cost</span><br><b>${ugx(i.avail*(i.cost||0))}</b></span></div>
+  <div class="acts" style="margin-bottom:10px"><button data-act="in" data-ix="${ix}" aria-pressed="${act==='in'}">${KI.plus}Received</button><button data-act="waste" data-ix="${ix}" aria-pressed="${act==='waste'}">${KI.x}Spoilt</button><button data-act="count" data-ix="${ix}" aria-pressed="${act==='count'}">${KI.scale}Count</button></div>
+  ${form?`<div class="card stack-y" style="margin-bottom:10px">${form}</div>`:''}
+  <div class="stack-y"><div class="card row sb"><span><b>Selling price</b><br><span class="sm mute">${K.unitLabel(p)} · you pay ${ugx(i.cost||0)}</span></span><div class="stepper"><button data-pstep="-${step}" data-ix="${ix}" aria-label="Lower price">−</button><output>${ugx(i.price).replace('UGX ','')}</output><button data-pstep="${step}" data-ix="${ix}" aria-label="Raise price">+</button></div></div>
+  <div class="card row sb"><span><b>Warn me below</b><br><span class="sm mute">Low-stock alert</span></span><div class="stepper"><button data-lstep="-${K.isKg(p)?1:1}" data-ix="${ix}" aria-label="Lower alert">−</button><output>${esc(amt(p,i.low))}</output><button data-lstep="${K.isKg(p)?1:1}" data-ix="${ix}" aria-label="Raise alert">+</button></div></div>
+  <div class="card row sb"><span><b>On sale</b><br><span class="sm mute">${st==='out'?'Sold out: record new stock to sell again':'Turn off to hide it from buyers'}</span></span><button class="toggle" data-stock="${ix}" aria-pressed="${i.stock&&i.avail>0}" aria-label="On sale"></button></div>
+  <div class="card"><h3>Stock history</h3>${(i.log||[]).slice(-8).reverse().map(l=>{const m=MV[l.t];return `<div class="mv"><span class="ic" style="background:var(--soft)">${m[0]}</span><span>${m[1]}${l.o?' · '+esc(l.o):''}<br><span class="sm mute">${K.ago(l.ts)}</span></span><b>${l.t==='count'?'= ':m[0]}${esc(amt(p,l.q))}</b></div>`}).join('')||'<p class="sm mute">No changes yet.</p>'}</div>
+  <div class="row"><button class="btn ghost" data-rm="${ix}">Remove item</button><button class="btn grow" data-sheet-close>Done</button></div></div>`)}
 let addSel={cat:'veg',pid:null};
 function addSheet(){const have=new Set(V().items.map(i=>i.pid)),ps=[...K.P,...K.S.extra].filter(p=>p.cat===addSel.cat&&!have.has(p.id));
   K.sheet(`<h2>Add a food item</h2><p class="sm mute" style="margin:4px 0 12px">Pick from the Katale food list so buyers can find it.</p>
@@ -154,18 +229,30 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b
   else if(d.decline){K.toast('In the full app you would offer a swap or refund for missing items.')}
   else if(d.packo)go('pack',{id:d.packo});
   else if(d.tick){mut(()=>{const o=K.order(stack[stack.length-1].p.id),t=((o.ticks??={})[ME.vid]??=[]),i=+d.tick;t.includes(i)?t.splice(t.indexOf(i),1):t.push(i)});draw(0)}
-  else if(d.ready){mut(()=>{const o=K.order(d.ready);o.packed[ME.vid]=true;const vids=[...new Set(o.items.map(x=>x.vid))];if(vids.every(v=>o.packed[v]))K.setStatus(o,'ready')});
+  else if(d.ready){mut(()=>{const o=K.order(d.ready);if(!o.packed[ME.vid])mineOf(o).forEach(x=>{const it=V().items.find(i=>i.pid===x.pid);if(!it)return;it.avail=Math.max(0,+(it.avail-x.qty).toFixed(1));(it.log??=[]).push({t:'sold',q:x.qty,o:o.id,ts:Date.now()});if(it.avail<=0)it.stock=false});o.packed[ME.vid]=true;const vids=[...new Set(o.items.map(x=>x.vid))];if(vids.every(v=>o.packed[v]))K.setStatus(o,'ready')});
     const o=K.order(d.ready);ME.seg='done';back();K.toast(o.status==='ready'?'Packed. Riders can now see this order':'Packed. Waiting for the other stalls in this order')}
-  else if(d.edit)editSheet(+d.edit);
+  else if(d.edit){act=null;editSheet(+d.edit)}
+  else if(d.act&&d.ix!=null){act=act===d.act?null:d.act;editSheet(+d.ix);setTimeout(()=>$('#sheet input')?.focus(),300)}
+  else if(d.doin||d.dowaste||d.docount){const ix=+(d.doin??d.dowaste??d.docount),t=d.doin!=null?'in':d.dowaste!=null?'waste':'count',q=+$(t==='in'?'#q-in':t==='waste'?'#q-w':'#q-c').value;
+    if(!(q>=0)||(t!=='count'&&!q)){K.toast('Enter an amount');return}
+    let msg;mut(()=>{const i=V().items[ix],p=K.prod(i.pid);
+      if(t==='in'){const c=+$('#c-in').value||i.cost;i.cost=Math.round((i.avail*i.cost+q*c)/((i.avail+q)||1)/50)*50;i.avail=+(i.avail+q).toFixed(1);i.stock=true;i.log.push({t,q,cost:c,ts:Date.now()});msg=amt(p,q)+' added. You now have '+amt(p,i.avail)}
+      else if(t==='waste'){const w=Math.min(q,i.avail);i.avail=+(i.avail-w).toFixed(1);i.log.push({t,q:w,cost:i.cost,ts:Date.now()});if(i.avail<=0)i.stock=false;msg=amt(p,w)+' recorded as spoilt'}
+      else{i.log.push({t,q,was:i.avail,ts:Date.now()});i.avail=q;i.stock=q>0;msg='Count saved: '+amt(p,q)}});
+    act=null;editSheet(ix);draw(0);K.toast(msg)}
+  else if(d.lstep){const ix=+d.ix;mut(()=>{const i=V().items[ix];i.low=Math.max(0,i.low+ +d.lstep)});editSheet(ix);draw(0)}
+  else if(d.inv){ME.inv=d.inv;draw(0)}
+  else if(d.invgo){ME.inv=d.invgo;tab('stock')}
+  else if(d.ep){ME.ep=d.ep;ME.day=null;draw(0)}
+  else if(d.day){ME.day=ME.day===d.day?null:d.day;draw(0)}
   else if(d.pstep){const ix=+d.ix;mut(()=>{const i=V().items[ix];i.price=Math.max(100,i.price+ +d.pstep)});editSheet(ix);draw(0)}
-  else if(d.astep){const ix=+d.ix;mut(()=>{const i=V().items[ix];i.avail=Math.max(0,(i.avail||0)+ +d.astep)});editSheet(ix);draw(0)}
-  else if(d.stock){const ix=+d.stock;mut(()=>{const i=V().items[ix];i.stock=!i.stock});editSheet(ix);draw(0)}
+  else if(d.stock){const ix=+d.stock;if(!V().items[ix].avail){K.toast('Record new stock first');return}mut(()=>{const i=V().items[ix];i.stock=!i.stock});editSheet(ix);draw(0)}
   else if(d.rm){const ix=+d.rm,n=K.prod(V().items[ix].pid).n;mut(()=>V().items.splice(ix,1));K.closeSheet();draw(0);K.toast(n+' removed')}
   else if('addp' in d){addSel={cat:'veg',pid:null};addSheet()}
   else if(d.acat){addSel={cat:d.acat,pid:null};addSheet()}
   else if(d.apid){addSel.pid=d.apid;addSheet()}
   else if('addgo' in d){const pr=Math.round(+$('#a-price').value);if(!(pr>=100)){K.toast('Enter a price of at least UGX 100');return}
-    const p=K.prod(addSel.pid);mut(()=>V().items.unshift({pid:p.id,price:pr,stock:true,avail:K.isKg(p)?20:10}));K.closeSheet();draw(0);K.toast(p.n+' is now on sale')}
+    const p=K.prod(addSel.pid);mut(()=>V().items.unshift({pid:p.id,price:pr,cost:Math.round(pr*.68/50)*50,low:K.isKg(p)?5:3,stock:false,avail:0,log:[]}));act='in';draw(0);editSheet(0);K.toast('Now record how much '+p.n.toLowerCase()+' you have')}
 });
 document.addEventListener('input',e=>{if('momo' in e.target.dataset){ME.momo=e.target.value;saveMe()}});
 K.onSync(()=>{const before=SC._n||0,n=myOrders().filter(o=>segOf(o)==='new').length;if(V()&&n>before)K.toast('New order received');SC._n=n;if(V())draw(0)});

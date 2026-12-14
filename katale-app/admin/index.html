@@ -79,13 +79,13 @@ V.vendors=()=>{const q=ME.q.toLowerCase(),vs=K.S.vendors.filter(v=>!q||(v.n+' '+
   <div class="scroll"><table class="stack"><thead><tr><th>Stall</th><th>Market</th><th>Items in stock</th><th>Rating</th><th>Status</th><th>Active</th></tr></thead><tbody>
   ${vs.map(v=>`<tr><td><b>${esc(v.n)}</b><br><span class="sm mute">Stall ${esc(v.stall)} · ${esc(v.phone)}</span></td><td>${esc(K.MKM[v.mk].n)}</td><td>${v.items.filter(i=>i.stock).length} of ${v.items.length}</td><td>${v.rating}</td><td>${!v.active?'<span class="tag r">Suspended</span>':v.open===false?'<span class="tag">Closed</span>':'<span class="tag g">Open</span>'}</td><td><button class="toggle" data-act="${v.id}" aria-pressed="${v.active}" aria-label="Active"></button></td></tr>`).join('')}</tbody></table></div>`};
 V.riders=()=>`<div class="head"><div><p class="mute b">Delivery fleet</p><h1>Riders</h1></div></div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Rider</th><th>Motorbike</th><th>Status</th><th>Deliveries</th><th>Rating</th></tr></thead><tbody>
-  ${K.S.riders.map(r=>{const busy=K.S.orders.find(o=>o.rider===r.id&&['ready','picked'].includes(o.status));return `<tr><td><b>${esc(r.n)}</b></td><td>${esc(r.bike)}</td><td>${busy?`<span class="tag y">On ${esc(busy.id)}</span>`:r.online?'<span class="tag g">Online</span>':'<span class="tag">Offline</span>'}</td><td>${K.S.orders.filter(o=>o.rider===r.id&&o.status==='delivered').length}</td><td>${r.rating}</td></tr>`}).join('')}</tbody></table></div>`;
+  <div class="scroll"><table class="stack"><thead><tr><th>Rider</th><th>Vehicle</th><th>Status</th><th>Deliveries</th><th>Rating</th></tr></thead><tbody>
+  ${K.S.riders.map(r=>{const busy=K.S.orders.find(o=>o.rider===r.id&&['ready','picked'].includes(o.status));return `<tr><td><b>${esc(r.n)}</b></td><td>${r.veh==='car'?'Car · '+esc(r.model||''):'Boda'}<br><span class="sm mute">${esc(r.bike)}</span></td><td>${busy?`<span class="tag y">On ${esc(busy.id)}</span>`:r.online?'<span class="tag g">Online</span>':'<span class="tag">Offline</span>'}</td><td>${K.S.orders.filter(o=>o.rider===r.id&&o.status==='delivered').length}</td><td>${r.rating}</td></tr>`}).join('')}</tbody></table></div>`;
 V.orders=()=>{const os=[...K.S.orders].sort((a,b)=>b.ts-a.ts).filter(o=>ME.of==='all'||o.status===ME.of);
   return `<div class="head"><div><p class="mute b">${K.S.orders.length} orders</p><h1>All orders</h1></div></div>
   <div class="tools">${[['all','All'],...K.STEPS.map(s=>[s[0],s[1]]),['cancelled','Cancelled']].map(([k,n])=>`<button class="chip" data-of="${k}" aria-pressed="${ME.of===k}">${n}</button>`).join('')}</div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Order</th><th>Buyer</th><th>Market</th><th>Items</th><th>Total</th><th>Status</th><th>Rider</th></tr></thead><tbody>
-  ${os.map(o=>`<tr><td><b>${esc(o.id)}</b><br><span class="sm mute">${K.ago(o.ts)}</span></td><td>${esc(o.buyer.name)}<br><span class="sm mute">${esc(o.buyer.area)}</span></td><td>${esc(K.MKM[o.mk].n)}</td><td class="sm">${o.items.map(x=>esc(K.qtyLabel(K.prod(x.pid),x.qty)+' '+K.prod(x.pid).n.toLowerCase())).join(', ')}</td><td>${ugx(val(o))}</td>
+  <div class="scroll"><table class="stack"><thead><tr><th>Order</th><th>Buyer</th><th>Market</th><th>Items</th><th>Load</th><th>Total</th><th>Status</th><th>Rider</th></tr></thead><tbody>
+  ${os.map(o=>`<tr><td><b>${esc(o.id)}</b><br><span class="sm mute">${K.ago(o.ts)}</span></td><td>${esc(o.buyer.name)}<br><span class="sm mute">${esc(o.buyer.area)}</span></td><td>${esc(K.MKM[o.mk].n)}</td><td class="sm">${o.items.map(x=>esc(K.qtyLabel(K.prod(x.pid),x.qty)+' '+K.prod(x.pid).n.toLowerCase())).join(', ')}</td><td class="sm">${K.kgLabel(o.kg||0)}<br>${o.veh==='car'?'Car':'Boda'}${o.heavy?' <span class="tag y">heavy</span>':''}</td><td>${ugx(val(o))}</td>
   <td><span class="tag ${o.status==='delivered'?'g':o.status==='cancelled'?'r':'y'}">${o.status==='cancelled'?'Cancelled':esc(K.STEPS[K.STI[o.status]][1])}</span></td><td>${o.rider?esc(K.rider(o.rider).n):''}</td></tr>`).join('')}</tbody></table></div>`};
 
 function mut(fn){K.load();fn();K.save()}
@@ -95,7 +95,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(d.of){ME.of=d.of;draw()}
   else if(d.reject){mut(()=>{K.S.apps=K.S.apps.filter(a=>a.id!==d.reject)});draw();K.toast('Application rejected')}
   else if(d.approve){let n;mut(()=>{const a=K.S.apps.find(x=>x.id===d.approve);n=a.n;
-    if(a.kind==='rider')K.S.riders.push({id:'r'+Date.now(),n:a.n,bike:a.bike,online:false,rating:5});
+    if(a.kind==='rider')K.S.riders.push({id:'r'+Date.now(),n:a.n,bike:a.bike,veh:a.veh||'bike',online:false,rating:5});
     else K.S.vendors.push({id:'v'+Date.now(),n:a.n,owner:a.owner,mk:a.mk,stall:a.stall,phone:a.phone,rating:5,active:true,open:true,items:K.P.filter(p=>p.cat===a.cat).slice(0,5).map(p=>({pid:p.id,price:p.price,stock:true,avail:20}))});
     K.S.apps=K.S.apps.filter(x=>x!==a)});draw();K.toast(n+' approved')}
 });

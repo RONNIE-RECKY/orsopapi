@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Katale apps</title>
-<meta name="claude:search" content="Launcher for the Katale prototype, a Kampala food market delivery service built as four separate apps: a buyer app for ordering fresh food by the kilo, a seller app for market vendors, a rider app for boda delivery drivers, and an admin dashboard. Shows the order workflow across the apps and the product roadmap, with real market food photos.">
+<meta name="claude:search" content="Launcher for the Katale prototype, a Kampala food market delivery service built as four separate apps: a buyer app for ordering fresh food by the kilo, a seller app for market vendors, a rider app for boda and car delivery drivers, and an admin dashboard. Shows the order workflow across the apps and the product roadmap, with real market food photos.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="shared/base.css">
@@ -68,8 +68,8 @@ body{background:var(--bg)}
 K.base='';
 document.getElementById('mosaic').innerHTML=['tom','mat','ndz','avo','oni','til'].map(id=>K.photo(K.prod(id))).join('');
 const A=[['buyer/','Katale','For households and offices','Browse nearby markets, compare vendors, buy by the kilo, pay with Mobile Money and track the boda.','basket','#12452f','#fff'],
-['seller/','Katale Seller','For market stall owners','Get new orders, weigh and pack each item, keep prices and stock up to date, get paid every evening.','store','#f6c437','#1b1a10'],
-['rider/','Katale Rider','For boda boda riders','Go online, take jobs, collect bags stall by stall, deliver with the buyer’s code and watch your earnings.','bike','#e2412c','#fff'],
+['seller/','Katale Seller','For market stall owners','Get new orders and weigh each item, track daily and monthly earnings, keep inventory (stock in, spoilt, counts) and get paid every evening.','store','#f6c437','#1b1a10'],
+['rider/','Katale Rider','For boda riders and car drivers','Go online, take jobs that fit your vehicle (cars carry the heavy loads), collect bags stall by stall, deliver with the buyer’s code and watch your earnings.','bike','#e2412c','#fff'],
 ['admin/','Katale Admin','For the operations team','Live order board, vendor and rider approvals, sales by market and every order in one place.','chart','#122018','#fff']];
 document.getElementById('apps').innerHTML=A.map(([u,n,w,d,ic,bg,fg])=>`<a class="appc" href="${u}index.html"><span class="ico" style="background:${bg};color:${fg}">${KI[ic]}</span><h3 style="font-size:20px">${n}</h3><span class="tag">${w}</span><p class="mute">${d}</p><span class="go">Open ${KI.next}</span></a>`).join('');
 const F=[['Buyer','#d8f2e3','Chooses food by kg','Picks 2 kg of tomatoes from the cheapest vendor at Nakasero and pays with MoMo.'],

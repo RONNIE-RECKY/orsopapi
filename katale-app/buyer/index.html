@@ -51,7 +51,7 @@
 .rating{display:inline-flex;align-items:center;gap:2px}.rating svg{width:14px;height:14px}
 .line{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .line .ph{width:64px;height:64px}
-.line b{white-space:nowrap}
+.line b{white-space:nowrap}.line .row.sb{gap:10px}.line .row>span{min-width:0;flex:1}.line .row>span b{white-space:normal}
 .line .stepper{padding:2px;border-radius:12px}.line .stepper button{width:34px;height:34px;font-size:18px;border-radius:10px}.line .stepper output{min-width:64px;font-size:15px}
 .sum{display:grid;gap:8px}.sum div{display:flex;justify-content:space-between}.sum .tot{font-size:20px;font-weight:800;padding-top:8px;border-top:1px dashed var(--line)}
 .pay{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px;border-radius:16px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);text-align:left;width:100%}
@@ -89,13 +89,13 @@
 {
 const {esc,ugx,$}=K;
 K.load();
-const ME=K.pref('buyer',{onb:false,area:'Kololo',mk:'near',cart:[],me:{name:'',phone:'',addr:''},pay:'mtn',when:'now',sort:'price'});
+const ME=K.pref('buyer',{onb:false,area:'Kololo',mk:'near',cart:[],me:{name:'',phone:'',addr:''},pay:'mtn',when:'now',sort:'price',veh:{}});
 const saveMe=()=>K.savePref('buyer',ME);
 const here=()=>K.AR[ME.area]||K.AR['Kampala Central'];
 const mkKm=id=>K.km(K.MKM[id],here());
 const nearMk=()=>[...K.MK].sort((a,b)=>mkKm(a.id)-mkKm(b.id));
 const scope=(all)=>all||ME.mk==='all'?K.MK.map(m=>m.id):ME.mk==='near'?nearMk().slice(0,3).map(m=>m.id):[ME.mk];
-const offers=(pid,mks)=>K.S.vendors.filter(v=>v.active&&v.open!==false&&mks.includes(v.mk)).flatMap(v=>v.items.filter(i=>i.stock&&(!pid||i.pid===pid)).map(i=>({v,i,p:K.prod(i.pid),k:mkKm(v.mk)})));
+const offers=(pid,mks)=>K.S.vendors.filter(v=>v.active&&v.open!==false&&mks.includes(v.mk)).flatMap(v=>v.items.filter(i=>i.stock&&(i.avail==null||i.avail>0)&&(!pid||i.pid===pid)).map(i=>({v,i,p:K.prod(i.pid),k:mkKm(v.mk)})));
 const cartN=()=>ME.cart.length;
 const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
 const rating=r=>`<span class="rating">${KI.star}<b class="sm">${r}</b></span>`;
@@ -155,17 +155,19 @@ SC.product=({pid,vid})=>{
   const os=offers(pid,scope(st.all||!!vid)).sort((a,b)=>ME.sort==='near'?a.k-b.k:ME.sort==='rate'?b.v.rating-a.v.rating:a.i.price-b.i.price);
   if(!os.length)return{title:p.n,html:`<div class="empty">${KI.leaf}<b>Sold out nearby</b><button class="btn" data-allmk>Look in all markets</button></div>`};
   if(!os.find(o=>o.v.id===st.vid))st.vid=os[0].v.id;
-  const sel=os.find(o=>o.v.id===st.vid),low=Math.min(...os.map(o=>o.i.price)),tot=sel.i.price*st.qty;
+  const sel=os.find(o=>o.v.id===st.vid),cap=sel.i.avail??50;if(st.qty>cap)st.qty=Math.max(K.step(p),Math.floor(cap/K.step(p))*K.step(p));const low=Math.min(...os.map(o=>o.i.price)),tot=sel.i.price*st.qty;
   const amts=K.isKg(p)?[.5,1,2,5]:[1,2,3,5];
   return {cls:'over',noTabs:true,bar:`${backBtn}<span class="grow"></span>`,
   html:`<div class="hero">${K.photo(p)}</div>
   <div class="pbody">
    <div class="row sb" style="align-items:flex-start"><div><h1 style="font-size:28px">${esc(p.n)}</h1><p class="mute">${p.lg&&p.lg!==p.n?`<i>${esc(p.lg)}</i> · `:''}${esc(K.CATN[p.cat])}</p></div>
    <div style="text-align:right"><div class="price" style="font-size:22px">${ugx(sel.i.price)}</div><div class="per">${K.unitLabel(p)}</div></div></div>
+   ${!K.isKg(p)&&p.w!==1?`<p class="sm mute" style="margin-top:6px">${KI.scale.replace('<svg','<svg width="14" height="14" style="vertical-align:-2px"')} About ${K.kgLabel(p.w)} each</p>`:''}
    <div class="sec" style="margin-top:20px"><h3>${K.isKg(p)?'How many kilograms?':'How many?'}</h3>${K.isKg(p)?`<span class="tag">${KI.scale.replace('<svg','<svg width="14" height="14"')} Weighed at the stall</span>`:''}</div>
    <div class="amts">${amts.map(a=>`<button class="chip" data-amt="${a}" aria-pressed="${st.qty===a}">${K.isKg(p)?(a===.5?'½':a)+' kg':a+' '+esc(p.unit)}</button>`).join('')}</div>
    <div class="calc"><div class="stepper"><button data-step="-1" aria-label="Less">−</button><output id="qo">${K.qtyLabel(p,st.qty)}</output><button data-step="1" aria-label="More">+</button></div>
    <div style="text-align:right"><div class="sm mute">${K.qtyLabel(p,st.qty)} × ${ugx(sel.i.price)}</div><div class="price" id="tot">${ugx(tot)}</div></div></div>
+   ${sel.i.avail!=null&&sel.i.avail<=Math.max(5,st.qty*2)?`<p class="sm" style="color:var(--red);margin-top:-6px">Only ${esc(K.qtyLabel(p,sel.i.avail))} left at ${esc(sel.v.n)}</p>`:''}
    <div class="sec"><h3>Choose a vendor</h3><span class="sm mute">${os.length} selling</span></div>
    <div class="row wrap-row" style="gap:8px;margin-bottom:10px">${[['price','Cheapest'],['near','Nearest'],['rate','Top rated']].map(([k,n])=>`<button class="chip" data-sort="${k}" aria-pressed="${ME.sort===k}">${n}</button>`).join('')}${!vid?`<button class="chip" data-allmk aria-pressed="${st.all}">All markets</button>`:''}</div>
    <div class="stack-y" role="radiogroup" aria-label="Vendor">${os.map(o=>`<button class="vend" role="radio" aria-checked="${o.v.id===st.vid}" data-vid="${o.v.id}"><span class="radio"></span>
@@ -192,13 +194,17 @@ SC.stall=({id})=>{const v=K.vend(id);
   return `<button class="pc lift" ${i.stock?`data-prod="${p.id}" data-pv="${v.id}"`:'disabled style="opacity:.55"'}><span style="position:relative">${K.photo(p)}</span><span class="in"><b>${esc(p.n)}</b><span><span class="price">${ugx(i.price)}</span> <span class="per">${K.unitLabel(p)}</span></span>${i.stock?'':'<span class="tag">Sold out</span>'}</span></button>`}).join('')}</div>`}};
 
 const lines=()=>{const g={};ME.cart.forEach((c,ix)=>{const v=K.vend(c.vid),it=v&&v.items.find(i=>i.pid===c.pid);if(it)(g[v.mk]??=[]).push({...c,ix,v,it,p:K.prod(c.pid)})});return g};
-const totals=()=>{const g=lines();let sub=0,fee=0;Object.keys(g).forEach(mk=>{sub+=g[mk].reduce((a,x)=>a+x.it.price*x.qty,0);fee+=K.fee(mkKm(mk))});const sv=K.service(sub);return{g,sub,fee,sv,tot:sub+fee+sv}};
-SC.basket=()=>{const {g,sub,fee,sv,tot}=totals(),ks=Object.keys(g);
+const ship=(mk,xs,k=mkKm(mk))=>{const kg=K.kgOf(xs),best=K.bestVeh(k,kg);let veh=ME.veh[mk]||best;if(veh==='bike'&&kg>K.BIKE_MAX)veh='car';return{kg,best,...K.delivery(k,kg,veh),bike:K.delivery(k,kg,'bike'),car:K.delivery(k,kg,'car')}};
+const totals=()=>{const g=lines(),sh={};let sub=0,fee=0;Object.keys(g).forEach(mk=>{sub+=g[mk].reduce((a,x)=>a+x.it.price*x.qty,0);sh[mk]=ship(mk,g[mk]);fee+=sh[mk].fee});const sv=K.service(sub);return{g,sh,sub,fee,sv,tot:sub+fee+sv}};
+const vehPick=(mk,d)=>{const opt=(v,o,ic,name,note)=>`<button class="vopt" role="radio" aria-checked="${d.veh===v}" ${o.ok?`data-veh="${v}" data-vmk="${mk}"`:'disabled'}>${ic}<span><b>${name}</b><br><span class="sm mute">${note}</span></span><span class="price">${o.ok?ugx(o.fee):'—'}</span></button>`;
+  return `<div class="ship"><div class="row sb sm"><span class="mute">${KI.scale.replace('<svg','<svg width="14" height="14" style="vertical-align:-2px"')} Total weight about <b style="color:var(--ink)">${K.kgLabel(d.kg)}</b></span>${d.heavy?'<span class="tag y">Heavy load</span>':''}</div>
+  <div class="vopts" role="radiogroup" aria-label="Delivery vehicle">${opt('bike',d.bike,KI.bike,'Boda boda',!d.bike.ok?`Too heavy (over ${K.BIKE_MAX} kg)`:d.bike.heavy?`Includes ${ugx(d.bike.heavy)} heavy-load charge`:`Up to ${K.BIKE_FREE} kg, no extra charge`)}${opt('car',d.car,KI.car,'Car','Any weight, bags stay dry')}</div></div>`};
+SC.basket=()=>{const {g,sh,sub,fee,sv,tot}=totals(),ks=Object.keys(g);
   if(!ks.length)return{title:'Basket',html:`<div class="empty">${KI.basket}<h2 style="color:var(--ink)">Your basket is empty</h2><span>Fresh food from the market is a few taps away.</span><button class="btn" data-tab="home">Start shopping</button></div>`};
   return {title:'Basket',html:`${ks.map(mk=>{const k=mkKm(mk);return `<div class="card" style="margin-bottom:14px"><div class="row sb"><h3>${esc(K.MKM[mk].n)}</h3><span class="sm mute">${k.toFixed(1)} km · ~${K.eta(k)} min</span></div>
   ${g[mk].map(x=>`<div class="line">${K.photo(x.p)}<div><div class="row sb" style="align-items:flex-start"><span><b>${esc(x.p.n)}</b><br><span class="sm mute">${esc(x.v.n)} · ${ugx(x.it.price)} ${K.unitLabel(x.p)}</span></span><b>${ugx(x.it.price*x.qty)}</b></div>
   <div class="row sb" style="margin-top:6px"><div class="stepper"><button data-cq="${x.ix}" data-d="-1" aria-label="Less">${x.qty<=K.step(x.p)?'×':'−'}</button><output>${K.qtyLabel(x.p,x.qty)}</output><button data-cq="${x.ix}" data-d="1" aria-label="More">+</button></div></div></div></div>`).join('')}
-  <div class="row sb sm" style="padding-top:10px"><span class="mute">Boda delivery from this market</span><b>${ugx(K.fee(k))}</b></div></div>`}).join('')}
+  ${vehPick(mk,sh[mk])}</div>`}).join('')}
   ${ks.length>1?`<p class="tag y" style="margin-bottom:14px;padding:8px 12px;border-radius:12px">Food from ${ks.length} markets comes as ${ks.length} deliveries.</p>`:''}
   <div class="card sum"><div><span class="mute">Food</span><span>${ugx(sub)}</span></div><div><span class="mute">Delivery</span><span>${ugx(fee)}</span></div><div><span class="mute">Service fee (5%)</span><span>${ugx(sv)}</span></div><div class="tot"><span>Total</span><span>${ugx(tot)}</span></div></div>
   <div style="height:90px"></div><div class="dock" style="bottom:70px"><button class="btn full" data-checkout>Checkout · ${ugx(tot)}</button></div>`};
@@ -233,9 +239,9 @@ SC.order=({id})=>{const o=K.order(id),i=K.STI[o.status]??-1,r=o.rider&&K.rider(o
   return {title:o.id,html:`<div class="card"><div class="row sb"><h3>${esc(K.MKM[o.mk].n)} to ${esc(o.buyer.area)}</h3>${o.status==='cancelled'?'<span class="tag r">Cancelled</span>':''}</div>
   ${o.status!=='cancelled'?`<ol class="track">${K.STEPS.map(([s,n],j)=>`<li class="${j<=i?'on':''} ${j===i&&s!=='delivered'?'now':''}"><span class="${j<=i?'b':'mute'}">${n}</span><span class="sm mute">${at(s)?K.time(at(s).ts):''}</span></li>`).join('')}</ol>`:''}</div>
   ${o.status!=='delivered'&&o.status!=='cancelled'?`<div class="card row sb" style="margin-top:12px"><div><span class="sm mute">Delivery code</span><div class="code" style="font-size:30px;padding:4px 12px;margin-top:4px">${o.code}</div></div><p class="sm mute" style="max-width:20ch">Only give it to the rider when you have your food.</p></div>`:''}
-  ${r?`<div class="card row" style="margin-top:12px"><span class="icon-btn" style="background:var(--yellow);color:#1b1a10">${KI.bike}</span><div class="grow"><b>${esc(r.n)}</b><br><span class="sm mute">${esc(r.bike)} · ${rating(r.rating)}</span></div></div>`:''}
+  ${r?`<div class="card row" style="margin-top:12px"><span class="icon-btn" style="background:var(--yellow);color:#1b1a10">${r.veh==='car'?KI.car:KI.bike}</span><div class="grow"><b>${esc(r.n)}</b><br><span class="sm mute">${r.veh==='car'?esc(r.model||'Car')+' · ':''}${esc(r.bike)} · ${rating(r.rating)}</span></div></div>`:''}
   <div class="card" style="margin-top:12px"><h3>Items</h3>${o.items.map(x=>{const p=K.prod(x.pid);return `<div class="line" style="grid-template-columns:48px minmax(0,1fr)">${K.photo(p,'','width:48px;height:48px')}<div class="row sb"><span><b>${esc(K.qtyLabel(p,x.qty))}</b> ${esc(p.n)}<br><span class="sm mute">${esc(K.vend(x.vid).n)}</span></span><b>${ugx(x.price*x.qty)}</b></div></div>`}).join('')}
-  <div class="sum" style="margin-top:12px"><div><span class="mute">Food</span><span>${ugx(o.sub)}</span></div><div><span class="mute">Delivery (${o.km} km)</span><span>${ugx(o.fee)}</span></div><div><span class="mute">Service fee</span><span>${ugx(o.service)}</span></div><div class="tot"><span>Total</span><span>${ugx(o.sub+o.fee+o.service)}</span></div></div></div>
+  <div class="sum" style="margin-top:12px"><div><span class="mute">Food</span><span>${ugx(o.sub)}</span></div><div><span class="mute">${o.veh==='car'?'Car':'Boda'} delivery (${o.km} km, ${K.kgLabel(o.kg||0)})</span><span>${ugx(o.fee)}</span></div>${o.heavy?`<div class="sm"><span class="mute">incl. heavy-load charge</span><span class="mute">${ugx(o.heavy)}</span></div>`:''}<div><span class="mute">Service fee</span><span>${ugx(o.service)}</span></div><div class="tot"><span>Total</span><span>${ugx(o.sub+o.fee+o.service)}</span></div></div></div>
   ${o.status==='placed'?`<button class="btn full ghost" style="margin-top:14px" data-cancel="${o.id}">Cancel order</button>`:''}
   ${o.status==='delivered'?`<button class="btn full" style="margin-top:14px" data-reorder="${o.id}">Order these again</button>`:''}`}};
 
@@ -254,9 +260,10 @@ function onb(step=0){
   :`<div class="row"><button class="btn ghost" style="background:rgba(255,255,255,.12);color:#fff" data-onb-done>Skip</button><button class="btn y grow" data-onb="${step+1}">Next</button></div>`}</div>`;
 }
 function areaSheet(){K.sheet(`<h2 style="margin-bottom:12px">Deliver to</h2><div class="stack-y">${K.AREAS.map(a=>`<button class="vend" style="grid-template-columns:auto 1fr" role="radio" aria-checked="${a[0]===ME.area}" data-setarea="${a[0]}"><span class="radio"></span><b>${a[0]}</b></button>`).join('')}</div>`)}
+const curCap=()=>{const st=SC.product.st,v=K.vend(st.vid),i=v&&v.items.find(i=>i.pid===st.pid);return Math.min(50,i&&i.avail!=null?i.avail:50)};
 function addToCart(){
   const st=SC.product.st,c=ME.cart.find(c=>c.vid===st.vid&&c.pid===st.pid),p=K.prod(st.pid);
-  c?c.qty+=st.qty:ME.cart.push({vid:st.vid,pid:st.pid,qty:st.qty});saveMe();
+  c?c.qty=Math.min(curCap(),+(c.qty+st.qty).toFixed(1)):ME.cart.push({vid:st.vid,pid:st.pid,qty:st.qty});saveMe();
   K.toast(`${K.qtyLabel(p,st.qty)} ${p.n.toLowerCase()} added to your basket`);back();K.bump('#bdot');
 }
 document.addEventListener('click',e=>{
@@ -268,8 +275,8 @@ document.addEventListener('click',e=>{
   else if(d.mk){ME.mk=d.mk;draw(0)}
   else if('cat' in d){ME.cat=d.cat||null;draw(0)}
   else if(d.prod){SC.product.st=null;go('product',{pid:d.prod,vid:d.pv})}
-  else if(d.amt){SC.product.st.qty=+d.amt;draw(0)}
-  else if(d.step){const st=SC.product.st,s=K.step(K.prod(st.pid));st.qty=Math.max(s,Math.min(50,st.qty+s*d.step));draw(0)}
+  else if(d.amt){SC.product.st.qty=Math.min(+d.amt,curCap());draw(0)}
+  else if(d.step){const st=SC.product.st,s=K.step(K.prod(st.pid));st.qty=Math.max(s,Math.min(curCap(),+(st.qty+s*d.step).toFixed(1)));draw(0)}
   else if(d.sort){ME.sort=d.sort;draw(0)}
   else if('allmk' in d){SC.product.st.all=!SC.product.st.all;draw(0)}
   else if(d.vid){SC.product.st.vid=d.vid;draw(0)}
@@ -277,7 +284,8 @@ document.addEventListener('click',e=>{
   else if(d.market)go('market',{id:d.market});
   else if(d.shopmk){ME.mk=d.shopmk;tab('home')}
   else if(d.stall)go('stall',{id:d.stall});
-  else if(d.cq){const c=ME.cart[+d.cq],s=K.step(K.prod(c.pid));c.qty=+(c.qty+s*d.d).toFixed(1);if(c.qty<s)ME.cart.splice(+d.cq,1);draw(0)}
+  else if(d.cq){const c=ME.cart[+d.cq],s=K.step(K.prod(c.pid));const it=K.vend(c.vid).items.find(i=>i.pid===c.pid),mx=it&&it.avail!=null?it.avail:50;if(d.d>0&&c.qty+s>mx){K.toast(`That's all ${K.vend(c.vid).n} has`);return}c.qty=+(c.qty+s*d.d).toFixed(1);if(c.qty<s)ME.cart.splice(+d.cq,1);draw(0)}
+  else if(d.veh){ME.veh[d.vmk]=d.veh;saveMe();draw(0)}
   else if('checkout' in d)go('checkout');
   else if(d.when){ME.when=d.when;draw(0)}
   else if(d.pay){ME.pay=d.pay;draw(0)}
@@ -296,10 +304,10 @@ document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id!=='co')
   const v=id=>$('#'+id).value.trim();K.load();
   ME.me={name:v('c-name'),phone:v('c-phone'),addr:v('c-addr')};const area=v('c-area'),{g}=totals(),ids=[];
   const when={now:'As soon as possible',eve:'This evening',tmr:'Tomorrow morning'}[ME.when],pay=PAYS.find(p=>p[0]===ME.pay)[1];
-  Object.entries(g).forEach(([mk,xs])=>{const k=K.km(K.MKM[mk],K.AR[area]),items=xs.map(x=>({vid:x.vid,pid:x.pid,qty:x.qty,price:x.it.price})),sub=items.reduce((a,x)=>a+x.price*x.qty,0);
-    const o={id:'KT-'+(K.S.seq++),ts:Date.now(),mk,buyer:{...ME.me,area,pay,when},items,sub,service:K.service(sub),fee:K.fee(k),km:+k.toFixed(1),status:'placed',packed:{},rider:null,mine:true,code:String(1000+Math.floor(Math.random()*9000)),log:[{s:'placed',ts:Date.now()}]};
+  Object.entries(g).forEach(([mk,xs])=>{const k=K.km(K.MKM[mk],K.AR[area]),sh=ship(mk,xs,k),items=xs.map(x=>({vid:x.vid,pid:x.pid,qty:x.qty,price:x.it.price})),sub=items.reduce((a,x)=>a+x.price*x.qty,0);
+    const o={id:'KT-'+(K.S.seq++),ts:Date.now(),mk,buyer:{...ME.me,area,pay,when},items,sub,service:K.service(sub),fee:sh.fee,heavy:sh.heavy,veh:sh.veh,kg:+sh.kg.toFixed(1),km:+k.toFixed(1),status:'placed',packed:{},rider:null,mine:true,code:String(1000+Math.floor(Math.random()*9000)),log:[{s:'placed',ts:Date.now()}]};
     K.S.orders.push(o);ids.push(o.id)});
-  K.save();ME.cart=[];stack=[{s:'orders',p:{}},{s:'done',p:{ids}}];draw(1);
+  K.save();ME.cart=[];ME.veh={};stack=[{s:'orders',p:{}},{s:'done',p:{ids}}];draw(1);
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet.on'))back()});
 // live updates from the Seller and Rider apps (other tabs)

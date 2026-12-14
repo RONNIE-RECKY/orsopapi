@@ -35,6 +35,16 @@ Pays MoMo           packs, marks ready    collects each stall,    code, rider
 Rules that keep the workflow honest:
 - **Sold by weight.** Weighed items (tomatoes, potatoes, beans, posho) are sold in **0.5 kg steps**. Bundles, bunches, trays and pieces are sold by count. The buyer always sees "2.5 kg × UGX 3,000 = UGX 7,500" before adding to the basket.
 - **One delivery per market.** A basket with food from two markets becomes two deliveries, and the buyer sees both fees before paying.
+- **Heavy loads: boda or car.** Every item has a weight (a matooke bunch is about 20 kg, a watermelon about 6 kg), so the basket knows the load per market. The buyer picks the vehicle, and the app suggests the cheaper one that can carry it:
+
+  | Load from one market | Boda boda | Car |
+  |---|---|---|
+  | Up to 20 kg | Normal distance fee | UGX 7,000 + 2,200 per km (min. 12,000) |
+  | 20–40 kg | Distance fee + **UGX 300 per kg over 20 kg** (heavy-load charge) | Same car fee |
+  | Over 40 kg | Not offered | Car only |
+
+  Jobs go only to riders with the right vehicle, and the heavy-load charge is shown to the buyer, the rider (who keeps 85% of it) and admin. These numbers are starting guesses to test with riders in the pilot.
+- **Stock you can trust.** Each stall's inventory holds the amount on hand. Packing an order takes it off automatically; vendors record deliveries in, spoilt food and stock counts. Buyers can't order more than a stall has, and an item goes "sold out" at zero.
 - **Delivery code.** The buyer gives the rider a 4-digit code on arrival. The order is only "delivered" when the code matches. This protects buyers, riders and vendors.
 - **Substitution or refund.** If a vendor is out of something, they offer a swap or refund that line. The buyer approves in the app.
 - **Food only.** The catalogue is limited to vegetables, fruits, matooke and tubers, grains and flour, beans and nuts, fish, meat, eggs, and spices. Clothes, electronics and household goods are rejected.
@@ -91,10 +101,20 @@ katale/
 
 ---
 
+## 5b. Vendor tools: earnings and inventory
+
+The seller app is a small business tool, not only an order inbox, because that is what keeps vendors using it on slow days.
+- **Earnings:** today, last 7 days, this month and last month, compared with the period before. It shows a day-by-day chart, food sold, commission, money earned, cost of stock sold, spoilt food, estimated profit, best sellers and the Mobile Money payout list.
+- **Inventory:** stock on hand per item, its value at cost, and low-stock alerts at a level the vendor sets. The vendor can record **Received** (amount and price paid, which updates the average cost), **Spoilt** and **Count**. A full history of each item is kept.
+- Next: an end-of-day summary SMS, a restock list sent to their supplier, and export for SACCO or bank loans.
+
+---
+
 ## 6. How Katale makes money
 
 - **Delivery fee** paid by the buyer, based on distance. Most of it goes to the rider.
 - **Service fee** of about 5% on the basket.
+- **Car deliveries and heavy-load charges** for bulk orders, priced so the driver earns more for the weight.
 - **Vendor commission** of 0% during the pilot, then a small percentage once vendors see more sales.
 - Later: promoted stalls, and bulk orders for restaurants and schools.
 
