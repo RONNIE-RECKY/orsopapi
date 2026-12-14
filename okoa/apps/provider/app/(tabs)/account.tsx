@@ -137,6 +137,13 @@ export default function Account() {
         <SectionTitle>Account</SectionTitle>
         <Card padded={false}>
           <ListRow icon="call-outline" title="Signed in as" subtitle={user ? formatPhone(user.phone) : null} />
+          <Divider inset={64} />
+          <ListRow
+            icon="shield-checkmark-outline"
+            title="Where you’re signed in"
+            subtitle="See and sign out other phones"
+            onPress={() => router.push('/devices')}
+          />
           {SUPPORT_PHONE ? (
             <>
               <Divider inset={64} />

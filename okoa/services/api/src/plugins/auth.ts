@@ -4,7 +4,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { forbidden, unauthorized } from '../lib/errors';
 
-export type TokenPayload = { sub: string; kind: 'user' } | { sub: string; kind: 'staff'; role: StaffRole };
+export type Subject = { sub: string; kind: 'user' } | { sub: string; kind: 'staff'; role: StaffRole };
+
+/** `sid` names the sign-in (session family) the token was issued for. */
+export type TokenPayload = Subject & { sid: string };
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -19,14 +22,7 @@ declare module 'fastify' {
   interface FastifyInstance {
     requireUser: Guard;
     requireStaff: (roles?: StaffRole[]) => Guard;
-  }
-}
-
-async function verify(req: FastifyRequest) {
-  try {
-    await req.jwtVerify();
-  } catch {
-    throw unauthorized('Your session has expired, sign in again');
+    requireSignedIn: Guard;
   }
 }
 
@@ -35,12 +31,15 @@ export interface AuthOptions {
   accessTtl: number;
   issuer: string;
   audience: string;
+  /** Whether the sign-in a token belongs to is still live. */
+  isSessionActive(sid: string): Promise<boolean>;
 }
 
 /**
- * Short-lived HS256 access tokens carry the subject and whether it is a user or
- * a staff member. Issuer and audience are pinned so tokens minted for another
- * environment or service are refused.
+ * Short-lived HS256 access tokens carry the subject, whether it is a user or a
+ * staff member, and the sign-in they belong to. Issuer and audience are pinned
+ * so tokens minted for another environment or service are refused, and a token
+ * stops working as soon as its sign-in is revoked rather than when it expires.
  */
 export const authPlugin = fp(async (app: FastifyInstance, opts: AuthOptions) => {
   await app.register(fastifyJwt, {
@@ -48,6 +47,19 @@ export const authPlugin = fp(async (app: FastifyInstance, opts: AuthOptions) => 
     sign: { algorithm: 'HS256', expiresIn: opts.accessTtl, iss: opts.issuer, aud: opts.audience },
     verify: { algorithms: ['HS256'], allowedIss: opts.issuer, allowedAud: opts.audience },
   });
+
+  async function verify(req: FastifyRequest) {
+    try {
+      await req.jwtVerify();
+    } catch {
+      throw unauthorized('Your session has expired, sign in again');
+    }
+    if (typeof req.user.sid !== 'string' || !(await opts.isSessionActive(req.user.sid))) {
+      throw unauthorized('You were signed out on this device, sign in again');
+    }
+  }
+
+  app.decorate('requireSignedIn', verify);
 
   app.decorate('requireUser', async (req: FastifyRequest) => {
     await verify(req);

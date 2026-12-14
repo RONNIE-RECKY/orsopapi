@@ -68,6 +68,7 @@ function ItemForm({ item, providerType }: { item: CatalogItemDTO | null; provide
   const [brand, setBrand] = useState(item?.brand ?? '');
   const [condition, setCondition] = useState<PartCondition>(item?.condition ?? 'new');
   const [price, setPrice] = useState<number | undefined>(item?.price);
+  const [fits, setFits] = useState(item ? item.fittingPrice !== null : false);
   const [fittingPrice, setFittingPrice] = useState<number | undefined>(item?.fittingPrice ?? undefined);
   const [stock, setStock] = useState(toText(item?.stock));
   const [vehicleFit, setVehicleFit] = useState(item?.vehicleFit ?? '');
@@ -83,7 +84,9 @@ function ItemForm({ item, providerType }: { item: CatalogItemDTO | null; provide
   const isPart = kind === 'part';
   const preview = photo ? photo.uri : photo === null ? null : (item?.photoUrl ?? null);
   const durations = duration && !DURATIONS.includes(duration) ? [...DURATIONS, duration] : DURATIONS;
-  const valid = Boolean(category && name.trim().length >= 2 && price && price >= 100);
+  const valid = Boolean(
+    category && name.trim().length >= 2 && price && price >= 100 && (!isPart || !fits || fittingPrice !== undefined),
+  );
 
   function changeKind(next: CatalogKind) {
     setKind(next);
@@ -120,7 +123,7 @@ function ItemForm({ item, providerType }: { item: CatalogItemDTO | null; provide
         brand: isPart ? brand.trim() || null : null,
         condition: isPart ? condition : null,
         price,
-        fittingPrice: isPart && fittingPrice !== undefined ? fittingPrice : null,
+        fittingPrice: isPart && fits && fittingPrice !== undefined ? fittingPrice : null,
         stock: isPart ? toCount(stock) : null,
         vehicleFit: isPart ? vehicleFit.trim() || null : null,
         durationMinutes: isPart ? null : duration,
@@ -224,12 +227,31 @@ function ItemForm({ item, providerType }: { item: CatalogItemDTO | null; provide
       />
 
       {isPart ? (
-        <AmountField
-          label="Fitting price (optional)"
-          value={fittingPrice}
-          onChange={setFittingPrice}
-          hint="Per item, if you can fit it for the customer. Drivers can add fitting when they order. Leave empty if you don’t fit it."
-        />
+        <Card style={{ gap: space.md }}>
+          <Row justify="space-between" gap={space.lg}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="bodyStrong">We fit this part</Text>
+              <Text variant="caption" color={colors.muted}>
+                Drivers can ask you to fit it when they order, at the price you set here.
+              </Text>
+            </View>
+            <Switch
+              value={fits}
+              onValueChange={setFits}
+              trackColor={{ true: colors.brand, false: colors.lineStrong }}
+              thumbColor="#fff"
+              accessibilityLabel="We fit this part"
+            />
+          </Row>
+          {fits ? (
+            <AmountField
+              label="Your fitting price (each)"
+              value={fittingPrice}
+              onChange={setFittingPrice}
+              hint="Labour for fitting one. Enter 0 if fitting is free with the part."
+            />
+          ) : null}
+        </Card>
       ) : null}
 
       {isPart ? (

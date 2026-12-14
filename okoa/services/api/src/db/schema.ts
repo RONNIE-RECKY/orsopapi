@@ -92,6 +92,7 @@ export const users = pgTable('users', {
   lastLocation: geographyPoint('last_location'),
   lastSeenAt: ts('last_seen_at'),
   blockedAt: ts('blocked_at'),
+  deletedAt: ts('deleted_at'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -154,21 +155,39 @@ export const staff = pgTable('staff', {
   createdAt: createdAt(),
 });
 
+/**
+ * One row per refresh token. Rotating a token adds a row to the same family, so
+ * a family is one sign-in on one device and is what access tokens point at.
+ */
 export const sessions = pgTable(
   'sessions',
   {
     id: id(),
+    familyId: uuid('family_id').notNull(),
     subjectKind: subjectKind('subject_kind').notNull(),
     subjectId: uuid('subject_id').notNull(),
     tokenHash: text('token_hash').notNull(),
     userAgent: text('user_agent'),
+    device: text('device'),
     expiresAt: ts('expires_at').notNull(),
     revokedAt: ts('revoked_at'),
     replacedBy: uuid('replaced_by'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('sessions_token_hash_idx').on(t.tokenHash), index('sessions_subject_idx').on(t.subjectId)],
+  (t) => [
+    uniqueIndex('sessions_token_hash_idx').on(t.tokenHash),
+    index('sessions_subject_idx').on(t.subjectId),
+    index('sessions_family_idx').on(t.familyId),
+  ],
 );
+
+/** Failed console sign-ins per email, counted however many networks the guesses come from. */
+export const loginFailures = pgTable('login_failures', {
+  email: text('email').primaryKey(),
+  failures: integer('failures').notNull().default(0),
+  windowStartedAt: ts('window_started_at').notNull().defaultNow(),
+  lockedUntil: ts('locked_until'),
+});
 
 export const providers = pgTable(
   'providers',

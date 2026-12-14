@@ -1,10 +1,13 @@
 import {
+  Appear,
   callNumber,
   colors,
   firstName,
   greeting,
   Icon,
   Map,
+  PartsArt,
+  PressScale,
   radius,
   Row,
   SectionTitle,
@@ -102,26 +105,31 @@ export default function Home() {
         style={[styles.sheet, { marginTop: -radius.xl }]}
         contentContainerStyle={{ padding: space.lg, gap: space.xl, paddingBottom: space.xxxl }}
       >
-        {active.data ? <RequestCard request={active.data} highlight /> : null}
+        {active.data ? (
+          <Appear>
+            <RequestCard request={active.data} highlight />
+          </Appear>
+        ) : null}
 
         <View>
           <SectionTitle>Get help now</SectionTitle>
           <View style={{ gap: space.sm }}>
             {HELP_NOW.map((option, i) => (
-              <ServiceTile
-                key={option.label}
-                option={option}
-                primary={i === 0}
-                disabled={!!active.data}
-                onPress={() =>
-                  router.push({
-                    pathname: '/request/new',
-                    params: option.issue
-                      ? { service: option.service, issue: option.issue }
-                      : { service: option.service },
-                  })
-                }
-              />
+              <Appear key={option.label} index={i}>
+                <ServiceTile
+                  option={option}
+                  primary={i === 0}
+                  disabled={!!active.data}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/request/new',
+                      params: option.issue
+                        ? { service: option.service, issue: option.issue }
+                        : { service: option.service },
+                    })
+                  }
+                />
+              </Appear>
             ))}
           </View>
         </View>
@@ -129,20 +137,25 @@ export default function Home() {
         <View>
           <SectionTitle>Trusted places near you</SectionTitle>
           <View style={{ gap: space.sm }}>
-            {chunk(DIRECTORY, DIRECTORY_COLUMNS).map((row) => (
+            {chunk(DIRECTORY, DIRECTORY_COLUMNS).map((row, r) => (
               <View key={row[0]!.type} style={styles.gridRow}>
-                {row.map((d) => (
-                  <Pressable
-                    key={d.type}
-                    style={({ pressed }) => [styles.gridItem, pressed && { backgroundColor: colors.canvas }]}
-                    onPress={() => router.push(`/places/${d.type}`)}
-                    accessibilityRole="button"
-                  >
-                    <ServiceIcon name={PROVIDER_TYPE_CONFIG[d.type].icon} size={24} color={colors.ink} />
-                    <Text variant="label" numberOfLines={1}>
-                      {d.label}
-                    </Text>
-                  </Pressable>
+                {row.map((d, i) => (
+                  <Appear key={d.type} index={HELP_NOW.length + r * DIRECTORY_COLUMNS + i} style={{ flex: 1 }}>
+                    <PressScale
+                      style={styles.gridItem}
+                      pressedStyle={styles.gridItemPressed}
+                      scaleTo={0.94}
+                      onPress={() => router.push(`/places/${d.type}`)}
+                      accessibilityRole="button"
+                    >
+                      <View style={styles.gridIcon}>
+                        <ServiceIcon name={PROVIDER_TYPE_CONFIG[d.type].icon} size={22} color={colors.brand} />
+                      </View>
+                      <Text variant="label" numberOfLines={1}>
+                        {d.label}
+                      </Text>
+                    </PressScale>
+                  </Appear>
                 ))}
                 {Array.from({ length: DIRECTORY_COLUMNS - row.length }, (_, i) => (
                   <View key={`gap-${i}`} style={{ flex: 1 }} />
@@ -152,20 +165,27 @@ export default function Home() {
           </View>
         </View>
 
-        <Pressable
-          style={({ pressed }) => [styles.shopRow, pressed && { backgroundColor: colors.canvas }]}
+        <PressScale
+          style={styles.shopRow}
+          pressedStyle={{ backgroundColor: colors.brandMint, borderRadius: radius.lg }}
+          scaleTo={0.98}
           onPress={() => router.push('/shop')}
           accessibilityRole="button"
         >
-          <ServiceIcon name="car-cog" size={26} color={colors.brand} />
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, gap: 2 }}>
             <Text variant="bodyStrong">Spare parts and car services</Text>
-            <Text variant="caption" color={colors.muted}>
+            <Text variant="caption" color={colors.inkSoft}>
               Compare prices from verified dealers and garages, then order or book.
             </Text>
+            <Row gap={4} style={{ marginTop: space.xs }}>
+              <Text variant="label" color={colors.brand}>
+                Open the shop
+              </Text>
+              <Icon name="arrow-forward" size={14} color={colors.brand} />
+            </Row>
           </View>
-          <Icon name="chevron-forward" size={18} color={colors.subtle} />
-        </Pressable>
+          <PartsArt width={96} />
+        </PressScale>
 
         <Pressable style={styles.emergency} onPress={() => callNumber('999')} accessibilityRole="button">
           <Icon name="medkit" size={20} color={colors.danger} />
@@ -228,16 +248,12 @@ function ServiceTile({
   disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <PressScale
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.tile,
-        primary && styles.tilePrimary,
-        pressed && { opacity: 0.9 },
-        disabled && { opacity: 0.45 },
-      ]}
+      style={[styles.tile, primary && styles.tilePrimary, disabled && { opacity: 0.45 }]}
+      pressedStyle={[styles.tilePressed, primary && { backgroundColor: colors.brandPressed }]}
     >
       <View style={[styles.tileIcon, primary && { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
         <ServiceIcon name={cfg.icon} size={26} color={primary ? '#fff' : colors.brand} />
@@ -251,7 +267,7 @@ function ServiceTile({
         </Text>
       </View>
       <Icon name="arrow-forward" size={20} color={primary ? '#fff' : colors.subtle} />
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -262,7 +278,8 @@ const styles = StyleSheet.create({
     gap: space.md,
     padding: space.lg,
     borderRadius: radius.lg,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.brandSoft,
+    overflow: 'hidden',
   },
   root: { flex: 1, backgroundColor: colors.canvas },
   header: {
@@ -307,6 +324,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   tilePrimary: { backgroundColor: colors.brand, borderColor: colors.brand },
+  tilePressed: { backgroundColor: colors.canvas, borderRadius: radius.lg },
   tileIcon: {
     width: 48,
     height: 48,
@@ -317,14 +335,22 @@ const styles = StyleSheet.create({
   },
   gridRow: { flexDirection: 'row', gap: space.sm },
   gridItem: {
-    flex: 1,
     alignItems: 'center',
     gap: space.xs,
-    paddingVertical: space.lg,
+    paddingVertical: space.md,
     borderRadius: radius.lg,
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
+  },
+  gridItemPressed: { backgroundColor: colors.brandSoft, borderRadius: radius.lg },
+  gridIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.brandSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emergency: {
     flexDirection: 'row',

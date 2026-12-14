@@ -16,7 +16,7 @@ const COLOURS = {
   available: '#079455',
   onJob: '#1570ef',
   searching: '#dc6803',
-  assigned: '#f25c05',
+  assigned: '#6941c6',
 };
 
 const escape = (s: string) =>

@@ -43,7 +43,13 @@ export function ShopItemCard({ item, showShop = true }: { item: ShopItemDTO; sho
           ) : null}
           <Row justify="space-between" style={{ marginTop: space.xs }}>
             <Text variant="heading">{formatMoney(item.price, item.currency)}</Text>
-            {!item.inStock ? <Pill label="Out of stock" tone="warning" /> : null}
+            {!item.inStock ? (
+              <Pill label="Out of stock" tone="warning" />
+            ) : item.fittingPrice !== null ? (
+              <Text variant="caption" color={colors.muted}>
+                {item.fittingPrice ? `+ ${formatMoney(item.fittingPrice, item.currency)} fitted` : 'Free fitting'}
+              </Text>
+            ) : null}
           </Row>
           {showShop ? (
             <Row gap={4}>

@@ -119,7 +119,7 @@ function PriceCell({ row }: { row: AdminRequestRowDTO }) {
   if (row.finalAmount !== null) return <>{formatMoney(row.finalAmount, 'UGX')}</>;
   if (row.price === null) return <>—</>;
   const assigned = row.status !== 'searching' && row.status !== 'expired' && row.status !== 'cancelled';
-  const label = row.pricingMode === 'estimate' ? 'call-out' : assigned ? 'fixed' : 'from';
+  const label = row.pricingMode === 'estimate' ? 'diagnosis' : assigned ? 'fixed' : 'from';
   return (
     <span className="muted">
       {formatMoney(row.price, 'UGX')} <span className="small">· {label}</span>

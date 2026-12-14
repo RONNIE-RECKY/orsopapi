@@ -1,5 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { call, createStaff, createTestApp, resetDatabase, signIn, type TestApp } from './helpers';
+import {
+  call,
+  CONSOLE_HEADERS,
+  createStaff,
+  createTestApp,
+  resetDatabase,
+  signIn,
+  staffLogin,
+  type TestApp,
+} from './helpers';
 
 let t: TestApp;
 
@@ -105,13 +114,15 @@ describe('access control', () => {
 
   it('accepts only tokens signed for this API', async () => {
     const driver = await signIn(t, '0772555222');
-    const claims = t.app.jwt.decode<{ iss: string; aud: string; kind: string }>(driver.accessToken);
+    const claims = t.app.jwt.decode<{ iss: string; aud: string; kind: string; sid: string }>(driver.accessToken)!;
     expect(claims).toMatchObject({ iss: 'okoa-api', aud: 'okoa-apps', kind: 'user' });
 
+    const payload = { sub: driver.user.id, kind: 'user' as const, sid: claims.sid };
     const forged = [
-      t.app.jwt.sign({ sub: driver.user.id, kind: 'user' }, { aud: 'another-service' }),
-      t.app.jwt.sign({ sub: driver.user.id, kind: 'user' }, { iss: 'someone-else' }),
-      t.app.jwt.sign({ sub: driver.user.id, kind: 'user' }, { expiresIn: -10 }),
+      t.app.jwt.sign(payload, { aud: 'another-service' }),
+      t.app.jwt.sign(payload, { iss: 'someone-else' }),
+      t.app.jwt.sign(payload, { expiresIn: -10 }),
+      t.app.jwt.sign({ ...payload, sid: '00000000-0000-4000-8000-000000000000' }),
       `${driver.accessToken.slice(0, -4)}AAAA`,
     ];
     for (const token of forged) {
@@ -122,11 +133,7 @@ describe('access control', () => {
 
   it('rejects a wrong staff password', async () => {
     await createStaff(t, 'ops@example.com', 'the right password');
-    const res = await call(t.app, {
-      method: 'POST',
-      url: '/v1/admin/auth/login',
-      payload: { email: 'ops@example.com', password: 'the wrong password' },
-    });
+    const res = await staffLogin(t, 'ops@example.com', 'the wrong password');
     expect(res.status).toBe(401);
   });
 });

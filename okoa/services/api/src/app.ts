@@ -1,7 +1,8 @@
+import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { Config } from './config';
 import type { AppContext } from './context';
 import { createDatabase, type Database } from './db/client';
@@ -28,7 +29,7 @@ import { CatalogService } from './modules/shop/catalog';
 import { OrderService } from './modules/shop/orders';
 import { orderRoutes, shopRoutes } from './modules/shop/routes';
 import localUploadRoutes from './modules/uploads/routes';
-import { authPlugin } from './plugins/auth';
+import { authPlugin, type TokenPayload } from './plugins/auth';
 import { RealtimeHub } from './realtime/hub';
 
 export interface Services {
@@ -60,14 +61,31 @@ export interface BuildOptions {
   paymentGateway?: PaymentGateway;
 }
 
+const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/** Secrets and personal details that must never reach the logs, whatever gets logged. */
+const REDACT = [
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'res.headers["set-cookie"]',
+  'accessToken',
+  'refreshToken',
+  'password',
+  '*.accessToken',
+  '*.refreshToken',
+  '*.password',
+  '*.phone',
+];
+
 export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   const { config } = opts;
+  const redact = { paths: REDACT, censor: '[redacted]' };
   const app = Fastify({
     logger:
       config.env === 'development'
-        ? { level: config.logLevel, transport: { target: 'pino-pretty', options: { singleLine: true } } }
-        : { level: config.env === 'test' ? 'silent' : config.logLevel },
-    trustProxy: true,
+        ? { level: config.logLevel, redact, transport: { target: 'pino-pretty', options: { singleLine: true } } }
+        : { level: config.env === 'test' ? 'silent' : config.logLevel, redact },
+    trustProxy: config.trustProxy,
     bodyLimit: 1024 * 1024,
   });
 
@@ -94,17 +112,42 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(cors, {
     origin: config.corsOrigins.length ? config.corsOrigins : !config.isProduction,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
-    credentials: false,
+    // Only the console's refresh cookie travels with credentials; it is scoped to its own path.
+    credentials: true,
   });
-  if (config.rateLimitEnabled) {
-    await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
-  }
+  await app.register(cookie);
   await app.register(authPlugin, {
     secret: config.jwtSecret,
     accessTtl: config.accessTokenTtl,
     issuer: config.jwtIssuer,
     audience: config.jwtAudience,
+    isSessionActive: (sid) => app.services.auth.isActive(sid),
   });
+  if (config.rateLimitEnabled) {
+    // Signed-in callers are counted per account, so people sharing a mobile
+    // network's address don't use up each other's allowance. Writes get a
+    // tighter allowance than reads.
+    const caller = (req: FastifyRequest) => {
+      const header = req.headers.authorization;
+      if (header?.startsWith('Bearer ')) {
+        try {
+          return `u:${app.jwt.verify<TokenPayload>(header.slice(7)).sub}`;
+        } catch {
+          // Fall through to the address for anything that isn't a valid token.
+        }
+      }
+      return `ip:${req.ip}`;
+    };
+    await app.register(rateLimit, {
+      global: true,
+      timeWindow: '1 minute',
+      keyGenerator: (req) => `${caller(req)}:${WRITES.has(req.method) ? 'w' : 'r'}`,
+      max: (req, key) => {
+        if (!WRITES.has(req.method)) return 300;
+        return key.startsWith('u:') ? 60 : 120;
+      },
+    });
+  }
 
   const auth = new AuthService(ctx, (payload) => app.jwt.sign(payload));
   const payments = new PaymentService(ctx, opts.paymentGateway);

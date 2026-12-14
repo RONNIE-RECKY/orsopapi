@@ -1,7 +1,22 @@
-import { Button, colors, Icon, radius, space, Text, type IconName } from '@okoa/mobile';
+import {
+  Appear,
+  Button,
+  colors,
+  Float,
+  Icon,
+  LocatorPin,
+  radius,
+  RoadsideScene,
+  space,
+  Text,
+  type IconName,
+} from '@okoa/mobile';
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+/** Where the broken-down car's roof sits in the drawing, as fractions of its size. */
+const CAR_ROOF = { x: 125 / 360, y: 132 / 220 };
 
 const POINTS: { icon: IconName; title: string; body: string }[] = [
   {
@@ -18,21 +33,38 @@ const POINTS: { icon: IconName; title: string; body: string }[] = [
 ];
 
 export default function Welcome() {
+  const { width, height } = useWindowDimensions();
+  // The drawing gives way on short screens so the sign-in button stays in view.
+  const artHeight = Math.min((width - space.xxl * 2) * (220 / 360), Math.max(110, height - 580), 260);
+  const artWidth = artHeight * (360 / 220);
+  const pin = Math.round(artWidth * 0.11);
+
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.hero}>
-        <View style={styles.logo}>
-          <Icon name="location" size={34} color={colors.brand} />
-        </View>
-        <Text variant="display" color="#fff" style={styles.headline}>
-          Stuck on the road?{'\n'}Help is close by.
-        </Text>
+        <Appear rise={false} style={{ alignSelf: 'center' }}>
+          <RoadsideScene width={artWidth} />
+          <Float
+            style={{
+              position: 'absolute',
+              left: artWidth * CAR_ROOF.x - pin / 2,
+              top: artHeight * CAR_ROOF.y - pin * 1.3,
+            }}
+          >
+            <LocatorPin size={pin} />
+          </Float>
+        </Appear>
+        <Appear index={1}>
+          <Text variant="display" color="#fff" style={styles.headline}>
+            Stuck on the road?{'\n'}Help is close by.
+          </Text>
+        </Appear>
       </View>
 
       <View style={styles.sheet}>
         <View style={{ gap: space.lg }}>
-          {POINTS.map((p) => (
-            <View key={p.title} style={styles.point}>
+          {POINTS.map((p, i) => (
+            <Appear key={p.title} index={i + 2} style={styles.point}>
               <View style={styles.pointIcon}>
                 <Icon name={p.icon} size={20} color={colors.brand} />
               </View>
@@ -42,7 +74,7 @@ export default function Welcome() {
                   {p.body}
                 </Text>
               </View>
-            </View>
+            </Appear>
           ))}
         </View>
         <View style={{ gap: space.sm }}>
@@ -59,14 +91,6 @@ export default function Welcome() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.brand },
   hero: { flex: 1, justifyContent: 'flex-end', padding: space.xxl, gap: space.xl },
-  logo: {
-    width: 64,
-    height: 64,
-    borderRadius: radius.lg,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   headline: { fontSize: 32, lineHeight: 38 },
   sheet: {
     backgroundColor: colors.surface,

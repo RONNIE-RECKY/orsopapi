@@ -1,5 +1,6 @@
 import type { LatLng } from '@okoa/shared';
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
+import { notify } from './dialogs';
 
 async function open(url: string, fallback?: string) {
   try {
@@ -8,7 +9,7 @@ async function open(url: string, fallback?: string) {
   } catch {
     // fall through
   }
-  Alert.alert('Could not open', 'No app on this phone can handle that action.');
+  notify('Could not open', 'No app on this phone can handle that action.');
 }
 
 export function callNumber(phone: string) {

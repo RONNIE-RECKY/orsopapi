@@ -23,6 +23,9 @@
     "react": "*",
     "react-native": "*",
     "react-native-maps": "*",
-    "react-native-safe-area-context": "*"
+    "react-native-reanimated": "*",
+    "react-native-safe-area-context": "*",
+    "react-native-svg": "*",
+    "react-native-worklets": "*"
   }
 }

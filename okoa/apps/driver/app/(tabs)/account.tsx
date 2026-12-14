@@ -1,9 +1,13 @@
 import {
+  api,
   Avatar,
   Card,
   colors,
+  confirm,
   Divider,
+  errorMessage,
   ListRow,
+  notify,
   openWhatsApp,
   Row,
   Screen,
@@ -15,7 +19,7 @@ import {
 import { formatPhone } from '@okoa/shared';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Alert, Linking, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useVehicles } from '@/api';
 
 /** Support line and partner sign-up page, set per environment. */
@@ -27,6 +31,23 @@ export default function Account() {
   const signOut = useAuth((s) => s.signOut);
   const vehicles = useVehicles();
   const count = vehicles.data?.length ?? 0;
+
+  async function deleteAccount() {
+    const ok = await confirm({
+      title: 'Delete your account?',
+      message:
+        'Your name, number and vehicles are removed and every phone is signed out. Receipts for past jobs stay with the businesses you paid. This can’t be undone.',
+      action: 'Delete account',
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete('/v1/me');
+      await signOut();
+    } catch (err) {
+      notify('Could not delete your account', errorMessage(err));
+    }
+  }
 
   return (
     <Screen>
@@ -51,6 +72,13 @@ export default function Account() {
           />
           <Divider inset={64} />
           <ListRow icon="time-outline" title="Request history" onPress={() => router.push('/activity')} />
+          <Divider inset={64} />
+          <ListRow
+            icon="shield-checkmark-outline"
+            title="Where you’re signed in"
+            subtitle="See and sign out other phones"
+            onPress={() => router.push('/devices')}
+          />
         </Card>
       </View>
 
@@ -85,12 +113,17 @@ export default function Account() {
           title="Sign out"
           destructive
           chevron={false}
-          onPress={() =>
-            Alert.alert('Sign out?', undefined, [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
-            ])
-          }
+          onPress={async () => {
+            if (await confirm({ title: 'Sign out?', action: 'Sign out', destructive: true })) void signOut();
+          }}
+        />
+        <Divider inset={64} />
+        <ListRow
+          icon="trash-outline"
+          title="Delete my account"
+          destructive
+          chevron={false}
+          onPress={() => void deleteAccount()}
         />
       </Card>
 

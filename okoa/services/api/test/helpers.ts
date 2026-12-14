@@ -114,7 +114,7 @@ export async function resetDatabase(app: FastifyInstance) {
   await app.ctx.db.execute(sql`
     truncate table audit_logs, mobile_payments, billing_payments, billing_charges, orders, catalog_items, ratings,
       request_events, request_offers, service_requests, provider_documents, providers, push_tokens,
-      vehicles, sessions, otp_codes, staff, users
+      vehicles, sessions, otp_codes, login_failures, staff, users
     restart identity cascade
   `);
 }
@@ -147,8 +147,19 @@ export async function createStaff(t: TestApp, email = 'reviewer@example.com', pa
   await t.app.ctx.db
     .insert(staff)
     .values({ email, name: 'Rita Reviewer', role: 'reviewer', passwordHash: await hashPassword(password) });
-  const res = await call(t.app, { method: 'POST', url: '/v1/admin/auth/login', payload: { email, password } });
+  const res = await staffLogin(t, email, password);
   return res.body.accessToken as string;
+}
+
+export const CONSOLE_HEADERS = { 'x-okoa-console': '1' };
+
+export function staffLogin(t: TestApp, email: string, password: string) {
+  return call(t.app, {
+    method: 'POST',
+    url: '/v1/admin/auth/login',
+    headers: CONSOLE_HEADERS,
+    payload: { email, password },
+  });
 }
 
 /** Typical market prices for every rate this kind of business sets. */

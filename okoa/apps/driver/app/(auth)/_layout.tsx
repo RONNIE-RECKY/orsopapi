@@ -13,6 +13,7 @@ export default function AuthLayout() {
         headerBackButtonDisplayMode: 'minimal',
         headerStyle: { backgroundColor: colors.surface },
         contentStyle: { backgroundColor: colors.surface },
+        animation: 'ios_from_right',
       }}
     >
       <Stack.Screen name="welcome" options={{ headerShown: false }} />

@@ -4,17 +4,21 @@ import {
   callNumber,
   Card,
   colors,
+  confirm,
   Divider,
   errorMessage,
   Icon,
   Map,
   Notice,
+  notify,
   openWhatsApp,
+  Pulse,
   Pill,
   PriceLines,
   radius,
   Row,
   sendLocation,
+  ServiceIcon,
   shadow,
   space,
   StarInput,
@@ -50,16 +54,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   keys,
@@ -212,7 +207,7 @@ function AgreedPrice({ request }: { request: ServiceRequestDTO }) {
     <Card style={{ gap: space.md }}>
       <Row justify="space-between">
         <Text variant="micro" color={colors.muted}>
-          {fixed ? 'AGREED PRICE' : 'CALL-OUT FEE'}
+          {fixed ? 'AGREED PRICE' : 'DIAGNOSIS FEE'}
         </Text>
         <Text variant="heading">{formatMoney(quote.amount, quote.currency)}</Text>
       </Row>
@@ -220,7 +215,7 @@ function AgreedPrice({ request }: { request: ServiceRequestDTO }) {
       <Text variant="caption" color={colors.muted}>
         {fixed
           ? 'This price is fixed. Pay in the app or in cash when the job is done.'
-          : 'Covers coming out and finding the fault. The mechanic agrees the price with you, then sends the bill here.'}
+          : 'This garage’s fee to come to you and find the fault. You agree the repair price with them; the bill is this fee plus the repair.'}
       </Text>
     </Card>
   );
@@ -369,7 +364,6 @@ function Bill({ request }: { request: ServiceRequestDTO }) {
   }
 
   const approving = payment?.status === 'pending';
-  const lines = request.quote?.mode === 'fixed' ? request.quote.lines : null;
 
   return (
     <Card style={{ gap: space.md }}>
@@ -384,7 +378,7 @@ function Bill({ request }: { request: ServiceRequestDTO }) {
           </Text>
         </Row>
       </View>
-      {lines && lines.length > 1 ? <PriceLines lines={lines} currency={request.currency} /> : null}
+      {bill.lines.length > 1 ? <PriceLines lines={bill.lines} currency={request.currency} /> : null}
 
       {approving ? (
         <Row gap={space.md}>
@@ -450,17 +444,21 @@ function StatusHeader({ request, approachMeters }: { request: ServiceRequestDTO;
 }
 
 function Searching({ request }: { request: ServiceRequestDTO }) {
-  const kind = SERVICE_KIND_CONFIG[request.service].label.toLowerCase();
+  const kind = SERVICE_KIND_CONFIG[request.service];
   return (
     <Card style={{ gap: space.lg }}>
-      <Row gap={space.md}>
-        <ActivityIndicator color={colors.brand} />
-        <Text color={colors.inkSoft} style={{ flex: 1 }}>
-          {request.requestedProvider
-            ? `Waiting for ${request.requestedProvider.businessName} to accept your order.`
-            : `We’re asking verified ${kind} providers closest to you. Most requests are picked up within two minutes.`}
-        </Text>
-      </Row>
+      <View style={{ alignItems: 'center' }}>
+        <Pulse size={132}>
+          <View style={styles.searchBadge}>
+            <ServiceIcon name={kind.icon} size={30} color="#fff" />
+          </View>
+        </Pulse>
+      </View>
+      <Text color={colors.inkSoft} align="center">
+        {request.requestedProvider
+          ? `Waiting for ${request.requestedProvider.businessName} to accept your order.`
+          : `We’re asking verified ${kind.label.toLowerCase()} providers closest to you. Most requests are picked up within two minutes.`}
+      </Text>
       {request.customerFee ? (
         <Text variant="caption" color={colors.muted}>
           You will be asked to approve the {formatMoney(request.customerFee.amount, request.currency)} service fee when
@@ -568,7 +566,7 @@ function Completed({ request }: { request: ServiceRequestDTO }) {
                 onPress={() =>
                   rate
                     .mutateAsync({ score, comment: comment.trim() || null })
-                    .catch((err) => Alert.alert('Could not save rating', errorMessage(err)))
+                    .catch((err) => notify('Could not save rating', errorMessage(err)))
                 }
               />
             </>
@@ -640,11 +638,11 @@ function Details({ request }: { request: ServiceRequestDTO }) {
         'Price',
         request.quote.mode === 'fixed'
           ? `${formatMoney(request.quote.amount, request.quote.currency)}, fixed`
-          : `Call-out ${formatMoney(request.quote.amount, request.quote.currency)}, repair agreed on site`,
+          : `Diagnosis ${formatMoney(request.quote.amount, request.quote.currency)}, repair agreed on site`,
       ]);
     } else if (request.estimate) {
       const range = formatPriceRange(request.estimate);
-      rows.push(['Price', request.estimate.mode === 'fixed' ? `About ${range}` : `Call-out about ${range}`]);
+      rows.push(['Price', request.estimate.mode === 'fixed' ? `About ${range}` : `Diagnosis about ${range}`]);
     }
   }
 
@@ -671,21 +669,29 @@ function CancelButton({ id }: { id: string }) {
       title="Cancel request"
       variant="danger"
       loading={cancel.isPending}
-      onPress={() =>
-        Alert.alert('Cancel this request?', 'The provider will be told you no longer need help.', [
-          { text: 'Keep it', style: 'cancel' },
-          {
-            text: 'Cancel request',
-            style: 'destructive',
-            onPress: () => cancel.mutateAsync(null).catch((err) => Alert.alert('Could not cancel', errorMessage(err))),
-          },
-        ])
-      }
+      onPress={async () => {
+        const ok = await confirm({
+          title: 'Cancel this request?',
+          message: 'The provider will be told you no longer need help.',
+          action: 'Cancel request',
+          keep: 'Keep it',
+          destructive: true,
+        });
+        if (ok) cancel.mutateAsync(null).catch((err) => notify('Could not cancel', errorMessage(err)));
+      }}
     />
   );
 }
 
 const styles = StyleSheet.create({
+  searchBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   root: { flex: 1, backgroundColor: colors.canvas },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.canvas },
   topBar: {

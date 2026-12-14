@@ -1,8 +1,14 @@
-import { pushTokenSchema, updateMeSchema, vehicleInputSchema } from '@okoa/shared';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import {
+  ACTIVE_REQUEST_STATUSES,
+  OPEN_ORDER_STATUSES,
+  pushTokenSchema,
+  updateMeSchema,
+  vehicleInputSchema,
+} from '@okoa/shared';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { pushTokens, users, vehicles } from '../../db/schema';
-import { notFound, parse } from '../../lib/errors';
+import { orders, providers, pushTokens, serviceRequests, users, vehicles } from '../../db/schema';
+import { conflict, notFound, parse } from '../../lib/errors';
 import { toUserDTO, toVehicleDTO } from './mappers';
 
 export default async function meRoutes(app: FastifyInstance) {
@@ -20,6 +26,43 @@ export default async function meRoutes(app: FastifyInstance) {
     const [user] = await db.update(users).set(body).where(eq(users.id, req.user.sub)).returning();
     if (!user) throw notFound('Account');
     return toUserDTO(user);
+  });
+
+  /**
+   * Deletes the account. Requests, orders and payments stay for the partners'
+   * and our records, but no longer point at a name, number or vehicle.
+   */
+  app.delete('/', async (req, reply) => {
+    const userId = req.user.sub;
+    const [business, request, order] = await Promise.all([
+      db.query.providers.findFirst({ where: eq(providers.ownerId, userId), columns: { id: true } }),
+      db.query.serviceRequests.findFirst({
+        where: and(eq(serviceRequests.customerId, userId), inArray(serviceRequests.status, ACTIVE_REQUEST_STATUSES)),
+        columns: { id: true },
+      }),
+      db.query.orders.findFirst({
+        where: and(eq(orders.customerId, userId), inArray(orders.status, OPEN_ORDER_STATUSES)),
+        columns: { id: true },
+      }),
+    ]);
+    if (business) {
+      throw conflict('owns_business', 'This number runs a business on Okoa. Contact support to close it first.');
+    }
+    if (request || order) {
+      throw conflict('account_in_use', 'Finish or cancel your open requests and orders first.');
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(vehicles).where(eq(vehicles.userId, userId));
+      await tx.delete(pushTokens).where(eq(pushTokens.userId, userId));
+      await tx
+        .update(users)
+        .set({ phone: `deleted:${userId}`, fullName: null, email: null, lastLocation: null, deletedAt: new Date() })
+        .where(eq(users.id, userId));
+    });
+    await app.services.auth.signOutEverywhere(userId);
+    req.log.info({ userId }, 'account deleted');
+    return reply.code(204).send();
   });
 
   app.post('/push-token', async (req, reply) => {

@@ -66,6 +66,7 @@ export default function Places() {
           ) : (
             <EmptyState
               icon="search"
+              art="map"
               title={q ? 'No matches' : `No ${config.plural.toLowerCase()} nearby yet`}
               body={q ? 'Try a different name or service.' : 'We are onboarding new businesses every week.'}
             />

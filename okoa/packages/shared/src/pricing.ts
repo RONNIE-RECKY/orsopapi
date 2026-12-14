@@ -8,8 +8,8 @@ export const DEFAULT_CURRENCY = 'UGX';
 /**
  * What the customer is actually buying. Jobs a provider can price before seeing
  * the car are sold at the provider's fixed price; a breakdown nobody has
- * diagnosed yet is an estimate: the call-out is known, the repair is agreed on
- * site.
+ * diagnosed yet is an estimate: each garage's diagnosis fee is known, the
+ * repair is agreed on site.
  */
 export const JOB_TYPES = [
   'repair',
@@ -27,7 +27,7 @@ export type PricingMode = (typeof PRICING_MODES)[number];
 
 /** Prices a provider sets for themselves. All amounts are whole shillings. */
 export const RATE_KEYS = [
-  'callout',
+  'diagnosis',
   'jumpStart',
   'batteryReplacement',
   'punctureRepair',
@@ -59,7 +59,7 @@ export const JOB_TYPE_CONFIG: Record<JobType, JobTypeConfig> = {
     description: 'A mechanic finds the fault on site. You agree the repair price after diagnosis.',
     service: 'mechanic',
     pricing: 'estimate',
-    requires: ['callout'],
+    requires: ['diagnosis'],
     icon: 'car-wrench',
   },
   jump_start: {
@@ -136,9 +136,9 @@ export interface RateFieldConfig {
 }
 
 export const RATE_FIELD_CONFIG: Record<RateKey, RateFieldConfig> = {
-  callout: {
-    label: 'Call-out and diagnosis',
-    hint: 'What you charge to come out and find the fault. The repair is agreed with the customer on site.',
+  diagnosis: {
+    label: 'Diagnosis fee',
+    hint: 'What you charge to come to the car and find the fault. Drivers see it before asking; the repair is agreed after.',
   },
   jumpStart: { label: 'Jump start', hint: 'Your fixed price, including travel.' },
   batteryReplacement: {
@@ -166,9 +166,9 @@ export const RATE_FIELD_CONFIG: Record<RateKey, RateFieldConfig> = {
 
 /** Which prices each kind of business sets, in the order the partner app asks for them. */
 export const PROVIDER_RATE_KEYS: Record<ProviderType, RateKey[]> = {
-  mechanic: ['callout', 'jumpStart', 'batteryReplacement', 'punctureRepair', 'wheelChange', 'orderDelivery'],
-  auto_electrician: ['callout', 'jumpStart', 'batteryReplacement', 'orderDelivery'],
-  tyre_service: ['callout', 'punctureRepair', 'wheelChange', 'orderDelivery'],
+  mechanic: ['diagnosis', 'jumpStart', 'batteryReplacement', 'punctureRepair', 'wheelChange', 'orderDelivery'],
+  auto_electrician: ['diagnosis', 'jumpStart', 'batteryReplacement', 'orderDelivery'],
+  tyre_service: ['diagnosis', 'punctureRepair', 'wheelChange', 'orderDelivery'],
   tow_operator: ['towBase', 'towPerKm'],
   fuel_station: ['fuelDelivery', 'fuelDeliveryPerKm', 'orderDelivery'],
   spare_parts: ['orderDelivery'],
@@ -177,7 +177,7 @@ export const PROVIDER_RATE_KEYS: Record<ProviderType, RateKey[]> = {
 
 /** Market prices in Kampala, shown before any nearby provider has priced a job. */
 export const TYPICAL_RATES: Required<RateCard> = {
-  callout: 30_000,
+  diagnosis: 30_000,
   jumpStart: 25_000,
   batteryReplacement: 350_000,
   punctureRepair: 15_000,
@@ -271,7 +271,7 @@ export interface Quote {
   job: JobType;
   mode: PricingMode;
   currency: string;
-  /** For fixed jobs, the price. For estimates, the known part (the call-out). */
+  /** For fixed jobs, the price. For estimates, the known part (the diagnosis fee). */
   amount: number;
   lines: QuoteLine[];
 }
@@ -282,6 +282,23 @@ export interface QuoteContext {
   /** Road distance from the station to the driver, for fuel deliveries. */
   deliveryMeters?: number;
   fuel?: FuelOrder | null;
+}
+
+export const DIAGNOSIS_LINE = 'Diagnosis';
+export const REPAIR_LINE = 'Repair agreed on site';
+
+/**
+ * The lines of a provider's bill: the locked quote for a fixed job, or the
+ * diagnosis fee plus the repair price agreed with the driver.
+ */
+export function billLines(quote: Quote | null, amount: number): QuoteLine[] {
+  if (!quote) return [{ label: 'Total', amount }];
+  if (quote.mode === 'fixed') return quote.lines;
+  const repair = amount - quote.amount;
+  return [
+    { label: DIAGNOSIS_LINE, amount: quote.amount },
+    ...(repair > 0 ? [{ label: REPAIR_LINE, amount: repair }] : []),
+  ];
 }
 
 const roundTo = (value: number, step: number) => Math.ceil(value / step) * step;
@@ -301,7 +318,7 @@ export function quoteJob(
 
   switch (job) {
     case 'repair':
-      lines.push({ label: 'Call-out and diagnosis', amount: r.callout });
+      lines.push({ label: DIAGNOSIS_LINE, amount: r.diagnosis });
       break;
     case 'jump_start':
       lines.push({ label: 'Jump start', amount: r.jumpStart });

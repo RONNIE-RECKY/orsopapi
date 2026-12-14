@@ -175,7 +175,7 @@ function PriceForm({ provider }: { provider: ProviderProfileDTO }) {
         ) : (
           <Text variant="caption" color={colors.muted}>
             {provider.type === 'spare_parts'
-              ? 'Spare parts shops sell through the shop catalogue rather than call-outs.'
+              ? 'Spare parts shops sell through the shop catalogue rather than roadside jobs.'
               : provider.type === 'car_wash'
                 ? 'Washing bays list their washes in the shop catalogue, where drivers nearby can book them.'
                 : 'Add at least one price to start receiving jobs.'}
@@ -183,11 +183,11 @@ function PriceForm({ provider }: { provider: ProviderProfileDTO }) {
         )}
       </View>
 
-      {keys.includes('callout') ? (
+      {keys.includes('diagnosis') ? (
         <Notice
           tone="info"
-          title="Breakdowns are priced on site"
-          body={`When nobody knows the fault yet, the customer sees your call-out fee. Diagnose it, agree the price with them and send the bill from the job screen. ${
+          title="Your diagnosis fee"
+          body={`When nobody knows the fault yet, drivers see your diagnosis fee before asking. Find the fault, agree the repair price with them, and the bill is your diagnosis fee plus the repair. ${
             fee
               ? `Okoa charges a ${formatMoney(fee.pairingFee, fee.currency)} pairing fee when you accept, and nothing on the repair.`
               : ''

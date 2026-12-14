@@ -91,7 +91,7 @@ export default async function providerRoutes(app: FastifyInstance) {
   app.post<IdParams>('/jobs/:id/bill', async (req) => {
     const body = parse(billSchema, req.body ?? {});
     const provider = await providers.requireByOwner(req.user.sub);
-    return requests.sendBill(provider.id, req.params.id, body.amount);
+    return requests.sendBill(provider.id, req.params.id, body.repair);
   });
 
   app.post<IdParams>('/jobs/:id/cash', async (req) => {

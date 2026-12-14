@@ -18,6 +18,8 @@ export type IssueType = (typeof ISSUE_TYPES)[number];
 export const FUEL_TYPES = ['petrol', 'diesel'] as const;
 export type FuelType = (typeof FUEL_TYPES)[number];
 
+export const FUEL_TYPE_LABEL: Record<FuelType, string> = { petrol: 'Petrol', diesel: 'Diesel' };
+
 export const VEHICLE_CLASSES = ['car', 'suv', 'van', 'truck', 'motorcycle'] as const;
 export type VehicleClass = (typeof VEHICLE_CLASSES)[number];
 

@@ -197,6 +197,7 @@ function History({ summary }: { summary: BillingSummaryDTO }) {
         ) : (
           <EmptyState
             icon="receipt-outline"
+            art="wallet"
             title="No charges yet"
             body="Subscriptions, service fees, money collected for you and payouts appear here."
           />
@@ -224,7 +225,12 @@ function History({ summary }: { summary: BillingSummaryDTO }) {
           ))}
         </Card>
       ) : (
-        <EmptyState icon="wallet-outline" title="No payments yet" body="Payments you make to Okoa appear here." />
+        <EmptyState
+          icon="wallet-outline"
+          art="wallet"
+          title="No payments yet"
+          body="Payments you make to Okoa appear here."
+        />
       )}
     </View>
   );

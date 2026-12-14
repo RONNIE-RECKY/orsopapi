@@ -152,7 +152,10 @@ export default function PlaceDetail() {
                 );
               })}
               <Text variant="caption" color={colors.muted}>
-                Set by the business. Repairs are priced after diagnosis and agreed with you first.
+                Set by the business.{' '}
+                {place.rates.diagnosis
+                  ? 'The diagnosis fee covers coming to you and finding the fault; the repair is agreed with you after.'
+                  : 'Repairs are priced after diagnosis and agreed with you first.'}
               </Text>
             </Card>
           </View>

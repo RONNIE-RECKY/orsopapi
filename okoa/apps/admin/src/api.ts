@@ -1,13 +1,14 @@
-import type { ApiErrorBody, AuthTokens, StaffDTO, StaffSessionDTO } from '@okoa/shared';
+import type { ApiErrorBody, StaffDTO, StaffSessionDTO } from '@okoa/shared';
 import { useSyncExternalStore } from 'react';
 
 const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
 /**
- * The refresh token lives in sessionStorage so a closed tab ends the session;
- * the access token is only ever held in memory.
+ * The refresh token is an httpOnly cookie the API sets for its own sign-in
+ * routes, so no script on the page can read it; the access token is only ever
+ * held in memory. Nothing about the session is kept in browser storage.
  */
-const REFRESH_KEY = 'okoa.console.refresh';
+const AUTH_HEADERS = { 'x-okoa-console': '1' };
 
 export class ApiError extends Error {
   constructor(
@@ -41,20 +42,16 @@ export function useSession() {
   );
 }
 
-let refreshing: Promise<boolean> | null = null;
+let refreshing: Promise<StaffDTO | null> | null = null;
 
-async function refresh(): Promise<boolean> {
-  const refreshToken = sessionStorage.getItem(REFRESH_KEY);
-  if (!refreshToken) return false;
+async function refresh(): Promise<StaffDTO | null> {
   refreshing ??= (async () => {
     try {
-      const tokens = await raw<AuthTokens>('POST', '/v1/auth/refresh', { refreshToken });
-      accessToken = tokens.accessToken;
-      sessionStorage.setItem(REFRESH_KEY, tokens.refreshToken);
-      return true;
+      const session = await authCall<StaffSessionDTO>('/refresh');
+      accessToken = session.accessToken;
+      return session.staff;
     } catch {
-      sessionStorage.removeItem(REFRESH_KEY);
-      return false;
+      return null;
     } finally {
       refreshing = null;
     }
@@ -62,14 +59,27 @@ async function refresh(): Promise<boolean> {
   return refreshing;
 }
 
-async function raw<T>(method: string, path: string, body?: unknown, token?: string | null): Promise<T> {
+/** Calls one of the console's sign-in routes, the only ones that carry the session cookie. */
+function authCall<T>(path: string, body?: unknown) {
+  return raw<T>('POST', `/v1/admin/auth${path}`, body, null, true);
+}
+
+async function raw<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  token?: string | null,
+  withSession = false,
+): Promise<T> {
   const res = await fetch(API_URL + path, {
     method,
     headers: {
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(withSession ? AUTH_HEADERS : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    credentials: withSession ? 'include' : 'omit',
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
@@ -113,27 +123,20 @@ export const api = {
 };
 
 export async function restoreSession() {
-  if (!(await refresh())) return setState({ status: 'signedOut' });
-  try {
-    setState({ status: 'signedIn', staff: await raw<StaffDTO>('GET', '/v1/admin/me', undefined, accessToken) });
-  } catch {
-    setState({ status: 'signedOut' });
-  }
+  const staff = await refresh();
+  setState(staff ? { status: 'signedIn', staff } : { status: 'signedOut' });
 }
 
 export async function signIn(email: string, password: string) {
-  const session = await raw<StaffSessionDTO>('POST', '/v1/admin/auth/login', { email, password });
+  const session = await authCall<StaffSessionDTO>('/login', { email, password });
   accessToken = session.accessToken;
-  sessionStorage.setItem(REFRESH_KEY, session.refreshToken);
   setState({ status: 'signedIn', staff: session.staff });
 }
 
 export async function signOut() {
-  const refreshToken = sessionStorage.getItem(REFRESH_KEY);
-  sessionStorage.removeItem(REFRESH_KEY);
   accessToken = null;
   setState({ status: 'signedOut' });
-  if (refreshToken) await raw('POST', '/v1/auth/logout', { refreshToken }).catch(() => undefined);
+  await authCall('/logout').catch(() => undefined);
 }
 
 export function errorMessage(err: unknown) {

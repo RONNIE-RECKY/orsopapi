@@ -49,7 +49,7 @@ const businesses: {
     rating: 4.7,
     count: 132,
     rates: {
-      callout: 30_000,
+      diagnosis: 30_000,
       jumpStart: 25_000,
       batteryReplacement: 360_000,
       punctureRepair: 20_000,
@@ -87,7 +87,7 @@ const businesses: {
     hours: 'Mon–Sat 8:00–18:00',
     rating: 4.5,
     count: 88,
-    rates: { callout: 35_000, jumpStart: 30_000, punctureRepair: 20_000 },
+    rates: { diagnosis: 35_000, jumpStart: 30_000, punctureRepair: 20_000 },
     catalog: [
       { kind: 'service', category: 'ac_service', name: 'AC regas and leak test', price: 150_000, durationMinutes: 120 },
       {
@@ -317,7 +317,7 @@ const businesses: {
     hours: 'Daily 7:00–21:00',
     rating: 4.8,
     count: 96,
-    rates: { callout: 25_000, punctureRepair: 15_000, wheelChange: 15_000, orderDelivery: 10_000 },
+    rates: { diagnosis: 25_000, punctureRepair: 15_000, wheelChange: 15_000, orderDelivery: 10_000 },
     catalog: [
       {
         kind: 'part',
@@ -350,7 +350,7 @@ const businesses: {
     hours: 'Mon–Sat 8:00–19:00',
     rating: 4.5,
     count: 63,
-    rates: { callout: 30_000, jumpStart: 20_000, batteryReplacement: 330_000 },
+    rates: { diagnosis: 30_000, jumpStart: 20_000, batteryReplacement: 330_000 },
     catalog: [
       {
         kind: 'service',

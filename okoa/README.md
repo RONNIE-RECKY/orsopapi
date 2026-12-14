@@ -94,6 +94,7 @@ each run.
 | `JWT_ISSUER`, `JWT_AUDIENCE`           | Claims every access token must carry. Defaults: `okoa-api`, `okoa-apps`.                               |
 | `PUBLIC_URL`                           | Public base URL of the API (used for local signed file URLs).                                          |
 | `CORS_ORIGINS`                         | Comma-separated console origins.                                                                       |
+| `TRUST_PROXY`                          | `false` unless behind a proxy: the number of hops, or the proxies' addresses (comma-separated).        |
 | `SMS_DRIVER`, `AT_*`                   | `console` in development; `africastalking` in staging and production.                                  |
 | `STORAGE_DRIVER`, `S3_*`               | `local` in development; `s3` (any S3-compatible bucket) elsewhere.                                     |
 | `EXPO_PUSH_ACCESS_TOKEN`               | Optional, if enhanced push security is enabled on the Expo account.                                    |

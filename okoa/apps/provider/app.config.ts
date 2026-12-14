@@ -1,7 +1,7 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-const NIGHT = '#0B1220';
-const BRAND = '#F25C05';
+const NIGHT = '#0A2A1D';
+const BRAND = '#0A7A4B';
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,

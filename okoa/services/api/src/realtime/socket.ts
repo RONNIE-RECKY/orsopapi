@@ -24,11 +24,13 @@ export function attachSocketServer(app: FastifyInstance) {
       const token = socket.handshake.auth?.token;
       if (typeof token !== 'string') return next(new Error('unauthorized'));
       const payload = app.jwt.verify<TokenPayload>(token);
-      if (payload.kind !== 'user') return next(new Error('unauthorized'));
+      if (payload.kind !== 'user' || !(await services.auth.isActive(payload.sid))) {
+        return next(new Error('unauthorized'));
+      }
 
       const appName = socket.handshake.auth?.app === 'provider' ? 'provider' : 'driver';
       const provider = appName === 'provider' ? await services.providers.findByOwner(payload.sub) : undefined;
-      socket.data = { userId: payload.sub, providerId: provider?.id ?? null };
+      socket.data = { userId: payload.sub, providerId: provider?.id ?? null, sid: payload.sid };
       next();
     } catch {
       next(new Error('unauthorized'));
@@ -36,8 +38,8 @@ export function attachSocketServer(app: FastifyInstance) {
   });
 
   io.on('connection', (socket) => {
-    const { userId, providerId } = socket.data;
-    void socket.join(rooms.user(userId));
+    const { userId, providerId, sid } = socket.data;
+    void socket.join([rooms.user(userId), rooms.session(sid)]);
     if (providerId) void socket.join(rooms.provider(providerId));
 
     socket.on('location:update', async (raw) => {

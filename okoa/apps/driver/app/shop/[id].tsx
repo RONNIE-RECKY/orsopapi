@@ -166,7 +166,7 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
             </Text>
             {canFit ? (
               <Text variant="caption" color={colors.muted}>
-                Fitting {formatMoney(item.fittingPrice!, item.currency)}
+                {item.fittingPrice ? `Fitting ${formatMoney(item.fittingPrice, item.currency)}` : 'Free fitting'}
               </Text>
             ) : null}
             {!item.inStock ? (
@@ -200,11 +200,10 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text variant="bodyStrong">Fit it for me</Text>
                     <Text variant="caption" color={colors.muted}>
-                      {formatMoney(item.fittingPrice!, item.currency)}
-                      {quantity > 1 ? ' each' : ''}.{' '}
-                      {delivering
-                        ? `${shop.businessName} fits it where you have it delivered.`
-                        : `${shop.businessName} fits it when you come in.`}
+                      {item.fittingPrice
+                        ? `${formatMoney(item.fittingPrice, item.currency)}${quantity > 1 ? ' each' : ''}, set by ${shop.businessName}.`
+                        : 'Free with this part.'}{' '}
+                      {delivering ? 'They fit it where you have it delivered.' : 'They fit it when you come in.'}
                     </Text>
                   </View>
                   <Switch

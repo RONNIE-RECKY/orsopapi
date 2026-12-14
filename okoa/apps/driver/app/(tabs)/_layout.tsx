@@ -12,6 +12,7 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
+        animation: 'shift',
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.subtle,
         tabBarStyle: { borderTopColor: colors.line, backgroundColor: colors.surface },

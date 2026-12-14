@@ -7,6 +7,7 @@ export type EventPayload<E extends ServerEvent> = Parameters<ServerToClientEvent
 export interface SocketData {
   userId: string;
   providerId: string | null;
+  sid: string;
 }
 
 export type IoServer = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
@@ -15,6 +16,7 @@ export const rooms = {
   user: (id: string) => `user:${id}`,
   provider: (id: string) => `provider:${id}`,
   request: (id: string) => `request:${id}`,
+  session: (sid: string) => `session:${sid}`,
 };
 
 /**
@@ -49,6 +51,11 @@ export class RealtimeHub {
 
   toRequest<E extends ServerEvent>(requestId: string, event: E, payload: EventPayload<E>) {
     this.emit(rooms.request(requestId), event, payload);
+  }
+
+  /** Drops the live connections of a sign-in that was just ended. */
+  endSession(sid: string) {
+    this.io?.in(rooms.session(sid)).disconnectSockets(true);
   }
 
   eventsFor(room: string, event?: ServerEvent) {

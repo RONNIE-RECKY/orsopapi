@@ -3,11 +3,13 @@ import {
   callNumber,
   Card,
   colors,
+  confirm,
   errorMessage,
   formatDate,
   formatTime,
   Icon,
   Notice,
+  notify,
   openDirections,
   openWhatsApp,
   Pill,
@@ -31,7 +33,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { keys, useCancelOrder, useOrder, usePayment, useRetryOrderPayment } from '@/api';
 import { ORDER_TONE } from '@/components/OrderCard';
 
@@ -302,16 +304,16 @@ function CancelOrder({ id }: { id: string }) {
       title="Cancel order"
       variant="ghost"
       loading={cancel.isPending}
-      onPress={() =>
-        Alert.alert('Cancel this order?', 'The shop will be told you no longer need it.', [
-          { text: 'Keep it', style: 'cancel' },
-          {
-            text: 'Cancel order',
-            style: 'destructive',
-            onPress: () => cancel.mutateAsync(null).catch((err) => Alert.alert('Could not cancel', errorMessage(err))),
-          },
-        ])
-      }
+      onPress={async () => {
+        const ok = await confirm({
+          title: 'Cancel this order?',
+          message: 'The shop will be told you no longer need it.',
+          action: 'Cancel order',
+          keep: 'Keep it',
+          destructive: true,
+        });
+        if (ok) cancel.mutateAsync(null).catch((err) => notify('Could not cancel', errorMessage(err)));
+      }}
     />
   );
 }

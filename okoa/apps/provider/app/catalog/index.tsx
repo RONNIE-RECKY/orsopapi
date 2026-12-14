@@ -58,6 +58,7 @@ export default function Catalog() {
           catalog.isPending ? undefined : (
             <EmptyState
               icon="pricetags-outline"
+              art="catalog"
               title={filter === 'all' ? 'Your shop is empty' : 'Nothing here yet'}
               body="Add the spare parts you stock and the services you offer, with your prices. Drivers nearby can then order them from the app."
             />
@@ -99,7 +100,7 @@ function ItemRow({ item }: { item: CatalogItemDTO }) {
             <Text variant="bodyStrong">{formatMoney(item.price, item.currency)}</Text>
             {item.fittingPrice !== null ? (
               <Text variant="caption" color={colors.muted}>
-                + {formatMoney(item.fittingPrice, item.currency)} fitting
+                {item.fittingPrice ? `+ ${formatMoney(item.fittingPrice, item.currency)} fitting` : 'Free fitting'}
               </Text>
             ) : null}
             {!item.isActive ? (

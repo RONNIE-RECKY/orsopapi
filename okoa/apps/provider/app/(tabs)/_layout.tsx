@@ -14,12 +14,13 @@ export default function TabsLayout() {
   const { data: provider } = useProviderProfile();
   const orders = useOrders('open');
   const newOrders = orders.data?.filter((o) => o.status === 'placed').length ?? 0;
-  // Parts shops and washing bays sell through the catalogue only, so they have no call-out jobs.
+  // Parts shops and washing bays sell through the catalogue only, so they take no roadside jobs.
   const takesJobs = provider ? PROVIDER_TYPE_CONFIG[provider.type].dispatchable : true;
 
   return (
     <Tabs
       screenOptions={{
+        animation: 'shift',
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.subtle,
         tabBarStyle: { borderTopColor: colors.line, backgroundColor: colors.surface },

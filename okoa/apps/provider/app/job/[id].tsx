@@ -25,6 +25,7 @@ import {
   type MapMarker,
 } from '@okoa/mobile';
 import {
+  billLines,
   ASSIGNED_REQUEST_STATUSES,
   canProviderCancel,
   distanceMeters,
@@ -255,8 +256,8 @@ function NextStep({ job }: { job: ServiceRequestDTO }) {
 
 /**
  * Billing the customer on site. Fixed-price jobs are billed at the price the
- * provider accepted; repairs at whatever was agreed after diagnosis. The bill
- * can be corrected until the customer pays.
+ * provider accepted; repairs at the diagnosis fee plus the repair agreed after
+ * diagnosis. The bill can be corrected until the customer pays.
  */
 function BillCard({ job }: { job: ServiceRequestDTO }) {
   const send = useSendBill(job.id);
@@ -265,13 +266,14 @@ function BillCard({ job }: { job: ServiceRequestDTO }) {
   const fixed = quote?.mode === 'fixed';
   const bill = job.bill;
   const [editing, setEditing] = useState(!bill);
-  const [amount, setAmount] = useState<number | undefined>(bill?.amount);
+  const diagnosis = !fixed && quote ? quote.amount : 0;
+  const [repair, setRepair] = useState<number | undefined>(bill ? bill.amount - diagnosis : undefined);
   const [error, setError] = useState<string | null>(null);
 
   async function sendBill() {
     setError(null);
     try {
-      await send.mutateAsync(fixed ? undefined : amount);
+      await send.mutateAsync(fixed ? undefined : repair);
       setEditing(false);
     } catch (err) {
       setError(errorMessage(err));
@@ -307,14 +309,21 @@ function BillCard({ job }: { job: ServiceRequestDTO }) {
             {fixed
               ? 'Your fixed price. The customer pays it in the app or in cash.'
               : quote
-                ? `Agree the price after diagnosing the fault, including your call-out of ${formatMoney(quote.amount, quote.currency)}. The customer pays in the app or in cash.`
+                ? `Your diagnosis fee of ${formatMoney(quote.amount, quote.currency)} plus the repair price you agreed. Enter 0 if the customer only wanted the diagnosis.`
                 : 'Enter the price you agreed with the customer.'}
           </Text>
         </View>
         {fixed && quote ? (
           <PriceLines lines={quote.lines} currency={quote.currency} />
         ) : (
-          <AmountField label="Agreed price" value={amount} onChange={setAmount} currency={job.currency} />
+          <>
+            <AmountField label="Repair price agreed" value={repair} onChange={setRepair} currency={job.currency} />
+            <PriceLines
+              lines={billLines(quote, diagnosis + (repair ?? 0))}
+              total={diagnosis + (repair ?? 0)}
+              currency={job.currency}
+            />
+          </>
         )}
         {error ? <Notice tone="danger" title={error} /> : null}
         <Row gap={space.sm}>
@@ -328,7 +337,7 @@ function BillCard({ job }: { job: ServiceRequestDTO }) {
             size="md"
             style={{ flex: 2 }}
             loading={send.isPending}
-            disabled={!fixed && (amount === undefined || amount < 0)}
+            disabled={!fixed && (repair === undefined || repair < 0)}
             onPress={() => void sendBill()}
           />
         </Row>
@@ -356,6 +365,7 @@ function BillCard({ job }: { job: ServiceRequestDTO }) {
         </View>
         {approving ? <ActivityIndicator color={colors.brand} /> : null}
       </Row>
+      {bill.lines.length > 1 ? <PriceLines lines={bill.lines} currency={job.currency} /> : null}
       <Notice tone={status.tone} title={status.text} />
       {error ? <Notice tone="danger" title={error} /> : null}
       <Button
@@ -431,7 +441,7 @@ function Details({ job }: { job: ServiceRequestDTO }) {
       'Price',
       job.quote.mode === 'fixed'
         ? `${formatMoney(job.quote.amount, job.quote.currency)}, fixed`
-        : `Call-out ${formatMoney(job.quote.amount, job.quote.currency)}, repair agreed on site`,
+        : `Diagnosis ${formatMoney(job.quote.amount, job.quote.currency)}, repair agreed on site`,
     ]);
   }
   if (job.serviceFee && job.status !== 'completed' && JOB_TYPE_CONFIG[job.job].pricing === 'estimate') {

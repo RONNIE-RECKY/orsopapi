@@ -192,8 +192,8 @@ export function useAdvanceJob(id: string) {
 export function useSendBill(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (amount?: number) =>
-      api.post<ServiceRequestDTO>(`/v1/provider/jobs/${id}/bill`, amount === undefined ? {} : { amount }),
+    mutationFn: (repair?: number) =>
+      api.post<ServiceRequestDTO>(`/v1/provider/jobs/${id}/bill`, repair === undefined ? {} : { repair }),
     onSuccess: onJobChanged(qc),
   });
 }

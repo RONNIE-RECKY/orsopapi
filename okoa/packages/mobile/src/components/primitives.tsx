@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { colors, radius, shadow, space, type as typeScale, type TypeVariant } from '../theme';
+import { EmptyArt, type EmptyArtKind } from './illustrations';
+import { Appear, PressScale } from './motion';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -76,7 +78,7 @@ export function Button({
   const v = BUTTON[variant];
   const inactive = disabled || loading;
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       disabled={inactive}
@@ -84,13 +86,14 @@ export function Button({
         void Haptics.selectionAsync().catch(() => undefined);
         onPress?.(e);
       }}
-      style={({ pressed }) => [
+      style={[
         styles.button,
         size === 'md' && styles.buttonMd,
-        { backgroundColor: pressed ? v.pressed : v.bg, borderColor: v.border ?? 'transparent' },
+        { backgroundColor: v.bg, borderColor: v.border ?? 'transparent' },
         inactive && styles.buttonDisabled,
         style,
       ]}
+      pressedStyle={{ backgroundColor: v.pressed, borderRadius: radius.md - 1 }}
       {...rest}
     >
       {loading ? (
@@ -103,7 +106,7 @@ export function Button({
           </Text>
         </>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -123,9 +126,15 @@ export function Card({
   const base = [styles.card, padded && styles.cardPadded, style];
   if (!onPress) return <View style={base}>{children}</View>;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}>
+    <PressScale
+      onPress={onPress}
+      accessibilityRole="button"
+      scaleTo={0.98}
+      style={base}
+      pressedStyle={{ backgroundColor: colors.canvas, borderRadius: radius.lg }}
+    >
       {children}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -199,21 +208,18 @@ export function Chip({
   icon?: IconName;
 }) {
   return (
-    <Pressable
+    <PressScale
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
-      style={({ pressed }) => [
-        styles.chip,
-        selected && styles.chipSelected,
-        pressed && !selected && { backgroundColor: colors.canvas },
-      ]}
+      scaleTo={0.94}
+      style={[styles.chip, selected && styles.chipSelected]}
     >
       {icon ? <Icon name={icon} size={16} color={selected ? colors.brandPressed : colors.inkSoft} /> : null}
       <Text variant="label" color={selected ? colors.brandPressed : colors.inkSoft}>
         {label}
       </Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -427,18 +433,25 @@ export function IconBadge({
 
 export function EmptyState({
   icon,
+  art,
   title,
   body,
   action,
 }: {
   icon: IconName;
+  /** A drawing to show instead of the icon. */
+  art?: EmptyArtKind;
   title: string;
   body?: string;
   action?: ReactNode;
 }) {
   return (
-    <View style={styles.empty}>
-      <IconBadge name={icon} size={56} color={colors.muted} background={colors.canvas} />
+    <Appear style={styles.empty}>
+      {art ? (
+        <EmptyArt kind={art} width={168} />
+      ) : (
+        <IconBadge name={icon} size={56} color={colors.muted} background={colors.canvas} />
+      )}
       <Text variant="heading" align="center">
         {title}
       </Text>
@@ -448,7 +461,7 @@ export function EmptyState({
         </Text>
       ) : null}
       {action}
-    </View>
+    </Appear>
   );
 }
 

@@ -57,10 +57,11 @@ function Navigator() {
           headerBackButtonDisplayMode: 'minimal',
           headerStyle: { backgroundColor: colors.canvas },
           contentStyle: { backgroundColor: colors.canvas },
+          animation: 'ios_from_right',
         }}
       >
         <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+          <Stack.Screen name="(auth)" options={{ headerShown: false, animation: 'fade' }} />
         </Stack.Protected>
 
         <Stack.Protected guard={signedIn && !live}>
@@ -69,10 +70,11 @@ function Navigator() {
         </Stack.Protected>
 
         <Stack.Protected guard={signedIn && live}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="job/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
+          <Stack.Screen name="job/[id]" options={{ headerShown: false, animation: 'fade_from_bottom' }} />
           <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
           <Stack.Screen name="billing/index" options={{ title: 'Billing' }} />
+          <Stack.Screen name="devices" options={{ title: 'Where you’re signed in' }} />
           <Stack.Screen name="billing/pay" options={{ title: 'Pay', presentation: 'modal' }} />
         </Stack.Protected>
 

@@ -45,7 +45,12 @@ which documents a tow operator needs updates the API, partner app and console to
 - **Expo Router** with `Stack.Protected` guards: signed out → welcome / phone / code; signed in → the main app. The
   partner app adds a guard on verification status so unverified businesses only see the setup hub.
 - **Server state** with TanStack Query; **session** with zustand, refresh token in the OS keychain/keystore
-  (`expo-secure-store`), access token in memory only.
+  (`expo-secure-store`), access token in memory only. The browser preview keeps the refresh token in `sessionStorage`,
+  so closing the tab signs it out. All account data lives on the API; the apps cache it only in memory.
+- **Look and motion.** A green palette (`packages/mobile/src/theme.ts`), flat vector illustrations drawn with
+  `react-native-svg` (`components/illustrations.tsx`) and Reanimated motion (`components/motion.tsx`): items fade and
+  rise in one after another, buttons and cards give under the finger, a radar pulse runs while a request is matched,
+  and screens slide or fade between each other. Phones set to reduce motion get plain fades.
 - **Maps** with `react-native-maps` (Apple Maps on iOS, Google Maps on Android — needs an Android Maps API key). A
   schematic web fallback keeps screens reviewable in a browser.
 - **Location.** Drivers: foreground only, while requesting help or while a provider is assigned. Partners: foreground
@@ -57,8 +62,14 @@ which documents a tow operator needs updates the API, partner app and console to
 
 ## API
 
-- **Fastify 5** with helmet, CORS allow-list, global rate limit (300/min/IP) and stricter limits on sign-in routes.
-  Errors use one JSON shape: `{ error: { code, message, details? } }`.
+- **Fastify 5** with helmet, CORS allow-list, rate limits (below) and a 1 MB body limit. Errors use one JSON shape:
+  `{ error: { code, message, details? } }`. Logs redact authorization headers, cookies, tokens, passwords and phone
+  numbers.
+- **Rate limits.** Signed-in callers are counted per account, so people behind the same mobile network address do not
+  share an allowance: 300 reads and 60 writes a minute. Anonymous callers are counted per IP (300 reads, 120 writes).
+  Sign-in routes have their own tighter limits: 10 code requests and 20 code checks per 10 minutes per IP, 10 console
+  logins per 15 minutes per IP. `X-Forwarded-For` is ignored unless `TRUST_PROXY` names the proxies in front of the
+  API, so a caller cannot pick their own address to dodge a limit.
 - **Validation** with the zod schemas from `packages/shared`.
 - **Drizzle ORM** over node-postgres; SQL migrations in `services/api/drizzle`.
 - **Modules:** `auth`, `me`, `providers` (partner profile, prices, documents, availability, jobs, catalogue, orders,
@@ -70,14 +81,28 @@ which documents a tow operator needs updates the API, partner app and console to
 
 - Phone + 6-digit SMS code. Codes are stored as HMAC hashes (server pepper), expire after 5 minutes, allow 5 attempts,
   can be resent after 30 seconds and at most 5 times an hour per number.
-- JWT access tokens (15 minutes) and opaque refresh tokens (30 days) stored hashed in `sessions`. Refresh tokens rotate
-  on every use; presenting an old one revokes the whole session (reuse detection).
+- JWT access tokens (15 minutes) and opaque refresh tokens (30 days for the apps, 7 for the console) stored hashed in
+  `sessions`. Each sign-in on a device is a session family; refresh tokens rotate on every use within the family, and
+  presenting an old one ends that sign-in (reuse detection).
 - Access tokens are signed with HS256 and carry an issuer (`JWT_ISSUER`) and audience (`JWT_AUDIENCE`). Verification
   pins the algorithm and checks both, so a token signed for another service with the same secret, an expired token or
-  a tampered one is refused with 401. Tokens carry the account id, a role and the session id; the session must still
-  be active for a refresh to succeed.
-- Staff sign in to the console with email and password (scrypt). The same session/refresh machinery applies; staff
-  tokens carry a role (`reviewer` or `admin`) and cannot call user endpoints, and vice versa.
+  a tampered one is refused with 401.
+- Access tokens also carry the sign-in they belong to (`sid`), and every request checks that sign-in is still live
+  (cached for up to 15 seconds per API instance). Signing out, signing a device out from another, deleting the
+  account or replaying a refresh token therefore locks the device out within seconds rather than when its token
+  expires, and drops its realtime connection.
+- `GET /v1/auth/sessions` lists the devices signed in to the account; `DELETE /v1/auth/sessions/:id` signs one out and
+  `POST /v1/auth/sessions/sign-out-others` signs out every other device. Both apps show this under _Where you're
+  signed in_.
+- Staff sign in to the console with email and password (scrypt). Five wrong passwords for an email lock it for
+  15 minutes, whether or not a staff member has that email, so the lock does not reveal which accounts exist. Staff
+  tokens carry a role (`reviewer` or `admin`) and cannot call user endpoints, and vice versa; console refresh tokens
+  are refused by the app refresh route and the other way round.
+- Drivers can delete their account (`DELETE /v1/me`) once nothing is open. Their name, number, email, vehicles and push
+  tokens are removed and every device is signed out; requests, orders and payments are kept for the businesses'
+  records and show "Deleted account". An account that runs a business is closed through support.
+- Production refuses to start with the example `JWT_SECRET` or `OTP_PEPPER`, a pepper shorter than 32 characters, the
+  console SMS driver, local storage or sandbox payments.
 
 ### Data model (main tables)
 
@@ -104,15 +129,17 @@ cannot both win.
 
 ### Pricing
 
-Each partner keeps a price list (`rates`): call-out, jump start, new battery fitted, puncture repair, fit spare wheel,
+Each partner keeps a price list (`rates`): diagnosis fee, jump start, new battery fitted, puncture repair, fit spare wheel,
 tow hook-up and rate per km, fuel delivery base fee and rate per km, and shop delivery fee — only the ones that apply
 to its business type. Stations also keep pump prices (`fuel_prices`) and the fuels they are out of
 (`fuel_out_of_stock`).
 `packages/shared/src/pricing.ts` holds the job catalogue and the quoting rules used by the API and both apps:
 
 - A request has a **job** (`repair`, `jump_start`, `battery_replacement`, `puncture_repair`, `wheel_change`, `tow`,
-  `fuel_delivery`). Every job except `repair` is **fixed**; `repair` is an **estimate**: the call-out fee is shown as a
-  guide and the price is agreed on site.
+  `fuel_delivery`). Every job except `repair` is **fixed**; `repair` is an **estimate**: each garage sets its own
+  diagnosis fee, which drivers see before asking. On site the mechanic finds the fault and agrees the repair price
+  with the driver, then bills it (`POST /v1/provider/jobs/:id/bill` with `{ repair }`); the bill is the diagnosis fee
+  plus that repair price, itemised for both sides, and `0` bills the diagnosis alone.
 - `quoteJob(job, rates, fuelPrices, context)` prices one partner's offer: tow = hook-up + per-km × road distance to the
   drop-off (rounded up to UGX 500); fuel = litres × the station's pump price + base delivery fee + per-km × road
   distance to the driver (rounded up to UGX 500), with the fuel marked as goods. Road distance is straight-line
@@ -239,8 +266,11 @@ start with it, as it does with the console SMS driver.
 
 ## Console
 
-A static single-page app (Vite build) that talks to the same API with staff tokens. The refresh token is kept in
-`sessionStorage` (closing the tab ends the session) and the access token in memory. Document previews load through
+A static single-page app (Vite build) that talks to the same API with staff tokens. The refresh token is an `httpOnly`,
+`SameSite=Strict` cookie scoped to `/v1/admin/auth`, so page scripts never see it and nothing about the session is
+kept in browser storage; the access token is held in memory. The sign-in routes also require an `x-okoa-console`
+header, which forces a CORS preflight that only allowed origins pass. The console and API must share a registrable
+domain (for example `console.okoa.africa` and `api.okoa.africa`) for the cookie to be sent. Document previews load through
 short-lived signed URLs. Pages load on first visit; the live map uses Leaflet with a configurable tile server
 (`VITE_MAP_TILE_URL`, OpenStreetMap by default — use a commercial or self-hosted tile service in production) and polls
 `GET /v1/admin/live` every 10 seconds for online partners (last reported position) and open requests. The payments page
@@ -250,8 +280,15 @@ lists every in-app payment and records refunds; billing lists payouts due and re
 
 - TLS everywhere; HSTS and security headers via helmet; CORS restricted to known console origins.
 - No secrets in the apps: only the public API URL and the Google Maps key (restricted to the app's package/bundle).
-- Phone numbers masked to providers until a job is assigned.
-- Rate limits on sign-in, OTP and staff login; account-level OTP limits independent of IP.
+- Every query is scoped to the caller: drivers reach only their own requests, orders, payments and vehicles; partners
+  only their own offers, jobs, orders and catalogue; another account's id answers 404, not 403, so ids cannot be
+  probed. `test/security.test.ts` checks this for each resource.
+- Phone numbers masked to providers until a job is assigned and again once it is over; shops see a customer's number
+  only while the order is open.
+- Session-bound access tokens with remote sign-out; refresh-token rotation with reuse detection.
+- Per-account rate limits on writes, OTP and console login limits per IP, account-level OTP limits per number and a
+  console lockout per email.
+- Logs never carry tokens, cookies, passwords or phone numbers.
 - All staff actions audited; documents are never deleted, only superseded.
 - Validation on every input with shared schemas; database constraints for invariants.
 

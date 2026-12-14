@@ -42,12 +42,14 @@ export default function Orders() {
         orders.isPending ? undefined : scope === 'open' ? (
           <EmptyState
             icon="cart-outline"
+            art="orders"
             title="No open orders"
             body="When a driver orders a part or service from your shop it appears here. New orders also ring your phone."
           />
         ) : (
           <EmptyState
             icon="time-outline"
+            art="activity"
             title="No past orders yet"
             body="Completed, declined and cancelled orders are kept here."
           />

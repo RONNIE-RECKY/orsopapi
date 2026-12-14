@@ -41,12 +41,14 @@ export default function Jobs() {
         jobs.isPending ? undefined : scope === 'active' ? (
           <EmptyState
             icon="briefcase-outline"
+            art="jobs"
             title="No job in progress"
             body="Jobs you accept from the Home screen appear here until they are finished."
           />
         ) : (
           <EmptyState
             icon="time-outline"
+            art="activity"
             title="No past jobs yet"
             body="Completed and cancelled jobs are kept here with what you were paid."
           />

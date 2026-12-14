@@ -26,6 +26,12 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
+  /**
+   * Which proxies may set X-Forwarded-For: "false" (none, the default), a hop
+   * count such as "1" for one load balancer, or a list of addresses/CIDRs.
+   * Trusting every proxy would let anyone pick their own IP and dodge rate limits.
+   */
+  TRUST_PROXY: z.string().default('false'),
 
   SMS_DRIVER: z.enum(['console', 'africastalking']).default('console'),
   AT_USERNAME: z.string().optional(),
@@ -76,6 +82,22 @@ const envSchema = z.object({
 
 export type Config = ReturnType<typeof loadConfig>;
 
+function trustProxy(raw: string): boolean | string[] | ((address: string, hop: number) => boolean) {
+  const value = raw.trim();
+  if (value === '' || value === 'false') return false;
+  if (value === 'true') {
+    throw new Error('TRUST_PROXY=true trusts any client to set its own IP; give a hop count or proxy addresses');
+  }
+  if (/^\d+$/.test(value)) {
+    const hops = Number(value);
+    return (_address, hop) => hop < hops;
+  }
+  return value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
@@ -85,6 +107,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const c = parsed.data;
 
   if (c.NODE_ENV === 'production') {
+    if (/change-me/.test(c.JWT_SECRET) || /change-me/.test(c.OTP_PEPPER)) {
+      throw new Error('JWT_SECRET and OTP_PEPPER still have their example values; generate real secrets');
+    }
+    if (c.OTP_PEPPER.length < 32) throw new Error('OTP_PEPPER must be at least 32 characters in production');
     if (c.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
     if (c.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
     if (c.PAYMENTS_DRIVER === 'sandbox') throw new Error('PAYMENTS_DRIVER=sandbox is not allowed in production');
@@ -118,8 +144,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     publicUrl: c.PUBLIC_URL.replace(/\/$/, ''),
     corsOrigins: c.CORS_ORIGINS,
     rateLimitEnabled: c.RATE_LIMIT_ENABLED,
+    trustProxy: trustProxy(c.TRUST_PROXY),
     accessTokenTtl: 15 * 60,
     refreshTokenTtlDays: 30,
+    /** Console sign-ins last a working week; drivers and partners stay signed in for a month. */
+    consoleSessionDays: 7,
     sms: {
       driver: c.SMS_DRIVER,
       username: c.AT_USERNAME,

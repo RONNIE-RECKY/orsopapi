@@ -24,7 +24,7 @@ export const STATUS_TONE: Record<RequestStatus, Tone> = {
 
 export function RequestCard({ request, highlight }: { request: ServiceRequestDTO; highlight?: boolean }) {
   const active = isActiveRequest(request.status);
-  // A repair call-out is not the price of the job, so only fixed prices show before completion.
+  // A repair's diagnosis fee is not the price of the job, so only fixed prices show before completion.
   const amount = request.finalAmount ?? (request.quote?.mode === 'fixed' ? request.quote.amount : null);
   const subtitle = [request.provider?.businessName, timeAgo(request.createdAt)].filter(Boolean).join(' · ');
 

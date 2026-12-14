@@ -3,15 +3,27 @@ import type { CatalogCategory, CatalogKind, Fulfilment, OrderStatus, PartConditi
 import type { DocumentStatus, DocumentType, UploadMimeType } from './documents';
 import type { LatLng } from './geo';
 import type { MobilePaymentPurpose, MobilePaymentStatus, SettlementMethod } from './payments';
-import type { FuelPrices, JobType, PriceGuide, PricingMode, Quote, RateCard } from './pricing';
+import type { FuelPrices, JobType, PriceGuide, PricingMode, Quote, QuoteLine, RateCard } from './pricing';
 import type { ProviderStatus, ProviderType } from './providers';
 import type { FuelType, IssueType, OfferStatus, RequestStatus, ServiceKind, VehicleClass } from './requests';
 
-export interface AuthTokens {
+export interface AccessGrant {
   accessToken: string;
-  refreshToken: string;
   /** Seconds until the access token expires. */
   expiresIn: number;
+}
+
+export interface AuthTokens extends AccessGrant {
+  refreshToken: string;
+}
+
+/** A device signed in to an account. Revoking one signs that device out within seconds. */
+export interface DeviceSessionDTO {
+  id: string;
+  device: string;
+  signedInAt: string;
+  lastActiveAt: string;
+  current: boolean;
 }
 
 export interface UserDTO {
@@ -179,6 +191,8 @@ export interface MobilePaymentDTO {
 /** What the driver owes the provider for the job, once the provider has sent it. */
 export interface BillDTO {
   amount: number;
+  /** What the amount is made of: the fixed price's lines, or the diagnosis fee and the repair. */
+  lines: QuoteLine[];
   sentAt: string;
   /** How the driver chose to pay, or how it was paid. */
   method: SettlementMethod | null;
@@ -468,7 +482,8 @@ export interface StaffDTO {
   role: StaffRole;
 }
 
-export interface StaffSessionDTO extends AuthTokens {
+/** The console keeps its refresh token in an httpOnly cookie, so only the access token is in the body. */
+export interface StaffSessionDTO extends AccessGrant {
   staff: StaffDTO;
 }
 

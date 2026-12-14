@@ -44,7 +44,7 @@ export default function Store() {
           items.isPending ? (
             <ActivityIndicator color={colors.brand} style={{ marginTop: space.xxl }} />
           ) : (
-            <EmptyState icon="pricetags-outline" title="Nothing listed here yet" />
+            <EmptyState icon="pricetags-outline" art="catalog" title="Nothing listed here yet" />
           )
         }
       />

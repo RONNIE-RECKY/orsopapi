@@ -44,10 +44,11 @@ function Navigator() {
         headerBackButtonDisplayMode: 'minimal',
         headerStyle: { backgroundColor: colors.canvas },
         contentStyle: { backgroundColor: colors.canvas },
+        animation: 'ios_from_right',
       }}
     >
       <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)" options={{ headerShown: false, animation: 'fade' }} />
       </Stack.Protected>
 
       <Stack.Protected guard={signedIn && !hasName}>
@@ -58,12 +59,13 @@ function Navigator() {
       </Stack.Protected>
 
       <Stack.Protected guard={signedIn && hasName}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="request/new" options={{ title: 'Get help' }} />
-        <Stack.Screen name="request/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="request/new" options={{ title: 'Get help', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="request/[id]" options={{ headerShown: false, animation: 'fade_from_bottom' }} />
         <Stack.Screen name="places/[type]" options={{ title: '' }} />
         <Stack.Screen name="place/[id]" options={{ title: '' }} />
         <Stack.Screen name="vehicles" options={{ title: 'My vehicles' }} />
+        <Stack.Screen name="devices" options={{ title: 'Where you’re signed in' }} />
         <Stack.Screen name="shop/[id]" options={{ title: '' }} />
         <Stack.Screen name="shop/store/[id]" options={{ title: '' }} />
         <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />

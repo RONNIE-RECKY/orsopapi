@@ -3,6 +3,8 @@ import {
   canProviderMoveOrder,
   distanceMeters,
   formatMoney,
+  isOpenOrder,
+  maskPhone,
   OPEN_ORDER_STATUSES,
   ORDER_PAYMENT_WINDOW_MINUTES,
   serviceFee,
@@ -118,7 +120,14 @@ export class OrderService {
         address: provider.address,
         location: provider.location,
       },
-      customer: customer ? { name: customer.fullName, phone: customer.phone } : null,
+      customer: customer
+        ? customer.deletedAt
+          ? { name: 'Deleted account', phone: '' }
+          : {
+              name: customer.fullName,
+              phone: viewer === 'admin' || isOpenOrder(o.status) ? customer.phone : maskPhone(customer.phone),
+            }
+        : null,
       serviceFee: viewer === 'customer' ? null : o.serviceFee,
       paymentMethod: o.paymentMethod,
       paidAt: o.paidAt?.toISOString() ?? null,

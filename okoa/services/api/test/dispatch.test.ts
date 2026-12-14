@@ -120,7 +120,8 @@ describe('dispatch', () => {
       method: 'POST',
       url: `/v1/provider/jobs/${request.id}/bill`,
       token: mech.session.accessToken,
-      payload: { amount: 45_000 },
+      // On top of the typical 30,000 diagnosis fee.
+      payload: { repair: 15_000 },
     });
     const cash = await call<ServiceRequestDTO>(t.app, {
       method: 'POST',

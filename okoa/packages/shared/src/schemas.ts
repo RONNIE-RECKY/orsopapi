@@ -118,7 +118,8 @@ const payerPhone = z.string().trim().min(9).max(20).optional();
 
 /** The provider's bill. Fixed-price jobs are always billed at the locked price, so the amount is only read for repairs. */
 export const billSchema = z.object({
-  amount: z.number().int().min(0).max(50_000_000).optional(),
+  /** For a repair, the price agreed with the driver on top of the diagnosis fee. Ignored for fixed jobs. */
+  repair: z.number().int().min(0).max(50_000_000).optional(),
 });
 
 export const payRequestSchema = z.object({

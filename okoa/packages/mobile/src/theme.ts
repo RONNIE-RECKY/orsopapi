@@ -7,15 +7,22 @@ export const colors = {
   subtle: '#98A2B3',
   line: '#EAECF0',
   lineStrong: '#D0D5DD',
-  canvas: '#F6F7F9',
+  canvas: '#F4F7F5',
   surface: '#FFFFFF',
 
-  brand: '#F25C05',
-  brandPressed: '#D94F00',
-  brandSoft: '#FFF1E8',
+  brand: '#0A7A4B',
+  brandPressed: '#08653E',
+  brandSoft: '#E8F6EE',
+  /** Lighter greens for illustrations and highlights, never for text on white. */
+  brandBright: '#2BC17A',
+  brandMint: '#BFEBD3',
 
-  night: '#0B1220',
-  nightSoft: '#1D2939',
+  /** Warm accent for ratings, "cheapest" and other things worth a second look. */
+  accent: '#F5B400',
+  accentSoft: '#FFF6D9',
+
+  night: '#0A2A1D',
+  nightSoft: '#123D2B',
 
   success: '#079455',
   successSoft: '#E7F8EF',

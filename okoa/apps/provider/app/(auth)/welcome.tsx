@@ -1,6 +1,6 @@
-import { Button, colors, Icon, radius, space, Text, type IconName } from '@okoa/mobile';
+import { Appear, Button, colors, GarageScene, Icon, radius, space, Text, type IconName } from '@okoa/mobile';
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const POINTS: { icon: IconName; title: string; body: string }[] = [
@@ -18,26 +18,35 @@ const POINTS: { icon: IconName; title: string; body: string }[] = [
 ];
 
 export default function Welcome() {
+  const { width, height } = useWindowDimensions();
+  // The drawing gives way on short screens so the sign-in button stays in view.
+  const artHeight = Math.min((width - space.xxl * 2) * (220 / 360), Math.max(110, height - 620), 240);
+
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.hero}>
-        <View style={styles.brand}>
+        <Appear rise={false} style={{ alignSelf: 'center' }}>
+          <GarageScene width={artHeight * (360 / 220)} />
+        </Appear>
+        <Appear index={1} style={styles.brand}>
           <View style={styles.logo}>
-            <Icon name="location" size={30} color="#fff" />
+            <Icon name="location" size={24} color="#fff" />
           </View>
           <Text variant="heading" color="#fff">
             Okoa Partner
           </Text>
-        </View>
-        <Text variant="display" color="#fff" style={styles.headline}>
-          Grow your garage, tow or fuel business.
-        </Text>
+        </Appear>
+        <Appear index={2}>
+          <Text variant="display" color="#fff" style={styles.headline}>
+            Grow your garage, tow or fuel business.
+          </Text>
+        </Appear>
       </View>
 
       <View style={styles.sheet}>
         <View style={{ gap: space.lg }}>
-          {POINTS.map((p) => (
-            <View key={p.title} style={styles.point}>
+          {POINTS.map((p, i) => (
+            <Appear key={p.title} index={i + 3} style={styles.point}>
               <View style={styles.pointIcon}>
                 <Icon name={p.icon} size={20} color={colors.brand} />
               </View>
@@ -47,7 +56,7 @@ export default function Welcome() {
                   {p.body}
                 </Text>
               </View>
-            </View>
+            </Appear>
           ))}
         </View>
         <View style={{ gap: space.sm }}>
@@ -66,8 +75,8 @@ const styles = StyleSheet.create({
   hero: { flex: 1, justifyContent: 'flex-end', padding: space.xxl, gap: space.xl },
   brand: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   logo: {
-    width: 52,
-    height: 52,
+    width: 40,
+    height: 40,
     borderRadius: radius.md,
     backgroundColor: colors.brand,
     alignItems: 'center',

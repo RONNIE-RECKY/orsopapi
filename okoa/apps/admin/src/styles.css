@@ -5,13 +5,13 @@
   --subtle: #98a2b3;
   --line: #eaecf0;
   --line-strong: #d0d5dd;
-  --canvas: #f6f7f9;
+  --canvas: #f4f7f5;
   --surface: #ffffff;
-  --brand: #f25c05;
-  --brand-pressed: #d94f00;
-  --brand-soft: #fff1e8;
-  --night: #0b1220;
-  --night-soft: #1d2939;
+  --brand: #0a7a4b;
+  --brand-pressed: #08653e;
+  --brand-soft: #e8f6ee;
+  --night: #0a2a1d;
+  --night-soft: #123d2b;
   --success: #079455;
   --success-soft: #e7f8ef;
   --warning: #dc6803;
@@ -134,6 +134,9 @@ p {
   border-radius: 8px;
   color: #cbd2dc;
   font-weight: 500;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .nav a:hover {
@@ -330,10 +333,11 @@ tbody tr:last-child td {
 
 tbody tr.link {
   cursor: pointer;
+  transition: background-color 0.12s ease;
 }
 
 tbody tr.link:hover {
-  background: #fafbfc;
+  background: #f3faf6;
 }
 
 .cell-title {
@@ -371,10 +375,18 @@ tbody tr.link:hover {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.1s ease;
 }
 
 .btn:hover {
   background: var(--canvas);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -686,6 +698,7 @@ textarea.input:focus {
   width: 100%;
   max-width: 380px;
   padding: 28px;
+  animation: page-in 0.4s ease-out both;
 }
 
 .spinner {
@@ -785,4 +798,47 @@ textarea.input:focus {
 
 .nowrap {
   white-space: nowrap;
+}
+
+/* ---------- Motion ---------- */
+
+.page-enter {
+  animation: page-in 0.28s ease-out both;
+}
+
+.page-enter .card {
+  animation: page-in 0.36s ease-out both;
+}
+
+.page-enter .card:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.page-enter .card:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.page-enter .card:nth-child(n + 4) {
+  animation-delay: 120ms;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

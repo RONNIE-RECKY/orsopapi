@@ -21,7 +21,7 @@ const towRates: RateCard = { towBase: 120_000, towPerKm: 4_000 };
 
 describe('quoteJob', () => {
   it('returns nothing for a job the provider has not priced', () => {
-    expect(quoteJob('jump_start', { callout: 30_000 }, null)).toBeNull();
+    expect(quoteJob('jump_start', { diagnosis: 30_000 }, null)).toBeNull();
     expect(quoteJob('tow', { towBase: 120_000 }, null)).toBeNull();
   });
 
@@ -31,11 +31,11 @@ describe('quoteJob', () => {
     expect(q.amount).toBe(20_000);
   });
 
-  it('treats a breakdown repair as an estimate starting at the call-out', () => {
-    const q = quoteJob('repair', { callout: 35_000 }, null)!;
+  it('treats a breakdown repair as an estimate starting at the garage’s diagnosis fee', () => {
+    const q = quoteJob('repair', { diagnosis: 35_000 }, null)!;
     expect(q.mode).toBe('estimate');
     expect(q.amount).toBe(35_000);
-    expect(q.lines).toEqual([{ label: 'Call-out and diagnosis', amount: 35_000 }]);
+    expect(q.lines).toEqual([{ label: 'Diagnosis', amount: 35_000 }]);
   });
 
   it('prices tows by hook-up plus distance', () => {
@@ -101,7 +101,7 @@ describe('job choices', () => {
   });
 
   it('lists the jobs a business will be offered with its current prices', () => {
-    expect(jobsPricedBy('auto_electrician', { callout: 30_000, jumpStart: 20_000 }, null)).toEqual([
+    expect(jobsPricedBy('auto_electrician', { diagnosis: 30_000, jumpStart: 20_000 }, null)).toEqual([
       'repair',
       'jump_start',
     ]);
@@ -122,7 +122,7 @@ describe('price guide', () => {
 
   it('falls back to typical prices when nobody nearby has priced the job', () => {
     const guide = priceGuide('repair', []);
-    expect(guide).toMatchObject({ low: TYPICAL_RATES.callout, high: TYPICAL_RATES.callout, sampleSize: 0 });
+    expect(guide).toMatchObject({ low: TYPICAL_RATES.diagnosis, high: TYPICAL_RATES.diagnosis, sampleSize: 0 });
     expect(formatPriceRange(guide)).toBe('UGX 30,000');
   });
 });
@@ -150,7 +150,7 @@ describe('service fee', () => {
 
 describe('schemas', () => {
   it('accepts a rate card and rejects unknown rates', () => {
-    expect(providerUpdateSchema.safeParse({ rates: { jumpStart: 20_000, callout: null } }).success).toBe(true);
+    expect(providerUpdateSchema.safeParse({ rates: { jumpStart: 20_000, diagnosis: null } }).success).toBe(true);
     expect(providerUpdateSchema.safeParse({ rates: { towing: 5 } }).success).toBe(false);
     expect(providerUpdateSchema.safeParse({ rates: { jumpStart: -1 } }).success).toBe(false);
   });

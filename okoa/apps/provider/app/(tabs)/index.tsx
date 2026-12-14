@@ -1,10 +1,12 @@
 import {
+  Appear,
   Button,
   colors,
   errorMessage,
   Icon,
   Map,
   Notice,
+  Pulse,
   radius,
   Row,
   SectionTitle,
@@ -17,6 +19,7 @@ import {
 } from '@okoa/mobile';
 import {
   formatMoney,
+  FUEL_TYPE_LABEL,
   FUEL_TYPES,
   PROVIDER_TYPE_CONFIG,
   type FuelType,
@@ -139,15 +142,16 @@ export default function Home() {
         ) : online ? (
           pending.length ? (
             <View style={{ gap: space.md }}>
-              {pending.map((offer) => (
-                <OfferCard
-                  key={offer.id}
-                  offer={offer}
-                  accepting={accept.isPending && accept.variables === offer.id}
-                  onAccept={() => void acceptOffer(offer)}
-                  onDecline={() => decline.mutate(offer.id)}
-                  onExpire={() => dropOffer(offer.id)}
-                />
+              {pending.map((offer, i) => (
+                <Appear key={offer.id} index={i}>
+                  <OfferCard
+                    offer={offer}
+                    accepting={accept.isPending && accept.variables === offer.id}
+                    onAccept={() => void acceptOffer(offer)}
+                    onDecline={() => decline.mutate(offer.id)}
+                    onExpire={() => dropOffer(offer.id)}
+                  />
+                </Appear>
               ))}
             </View>
           ) : (
@@ -251,9 +255,11 @@ function AvailabilityCard({
 function Waiting({ provider }: { provider: ProviderProfileDTO }) {
   return (
     <View style={styles.state}>
-      <View style={styles.pulse}>
-        <Icon name="radio" size={28} color={colors.success} />
-      </View>
+      <Pulse size={112}>
+        <View style={styles.pulse}>
+          <Icon name="radio" size={28} color={colors.success} />
+        </View>
+      </Pulse>
       <Text variant="heading" align="center">
         Looking for jobs near you
       </Text>
@@ -317,8 +323,6 @@ function AccountAlerts({ provider }: { provider: ProviderProfileDTO }) {
   return null;
 }
 
-const FUEL_LABEL: Record<FuelType, string> = { petrol: 'Petrol', diesel: 'Diesel' };
-
 /** What drivers see when they choose a station, with stock switches for when a tank runs dry. */
 function PumpCard({ provider }: { provider: ProviderProfileDTO }) {
   const update = useUpdateProvider();
@@ -355,7 +359,7 @@ function PumpCard({ provider }: { provider: ProviderProfileDTO }) {
             return (
               <Row key={type} gap={space.md} style={i > 0 ? { marginTop: space.md } : undefined}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text variant="bodyStrong">{FUEL_LABEL[type]}</Text>
+                  <Text variant="bodyStrong">{FUEL_TYPE_LABEL[type]}</Text>
                   <Text variant="caption" color={inStock ? colors.muted : colors.danger}>
                     {formatMoney(provider.fuelPrices![type]!)} a litre · {inStock ? 'in stock' : 'out of stock'}
                   </Text>
@@ -366,7 +370,7 @@ function PumpCard({ provider }: { provider: ProviderProfileDTO }) {
                   onValueChange={(on) => void setStock(type, on)}
                   trackColor={{ true: colors.success, false: colors.lineStrong }}
                   thumbColor="#fff"
-                  accessibilityLabel={`${FUEL_LABEL[type]} in stock`}
+                  accessibilityLabel={`${FUEL_TYPE_LABEL[type]} in stock`}
                 />
               </Row>
             );

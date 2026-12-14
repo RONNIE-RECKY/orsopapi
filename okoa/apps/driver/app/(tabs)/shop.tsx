@@ -1,9 +1,12 @@
 import {
+  Appear,
   Chip,
   colors,
   EmptyState,
   Icon,
   Notice,
+  PartsArt,
+  radius,
   Row,
   Segmented,
   space,
@@ -13,7 +16,7 @@ import {
 } from '@okoa/mobile';
 import { categoriesOf, CATEGORY_CONFIG, type CatalogCategory, type CatalogKind } from '@okoa/shared';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, View } from 'react-native';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { useShopItems } from '@/api';
 import { ShopItemCard } from '@/components/ShopItemCard';
 
@@ -46,12 +49,27 @@ export default function Shop() {
       contentContainerStyle={{ padding: space.lg, gap: space.md, flexGrow: 1 }}
       data={items.data ?? []}
       keyExtractor={(i) => i.id}
-      renderItem={({ item }) => <ShopItemCard item={item} />}
+      renderItem={({ item, index }) => (
+        <Appear index={index}>
+          <ShopItemCard item={item} />
+        </Appear>
+      )}
       keyboardShouldPersistTaps="handled"
       refreshing={items.isRefetching}
       onRefresh={() => void items.refetch()}
       ListHeaderComponent={
         <View style={{ gap: space.md, marginBottom: space.xs }}>
+          <Appear rise={false} style={styles.banner}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="heading" color="#fff">
+                Parts and car services
+              </Text>
+              <Text variant="caption" color="rgba(255,255,255,0.85)">
+                Each shop sets its own prices, and many will fit what they sell.
+              </Text>
+            </View>
+            <PartsArt width={92} />
+          </Appear>
           <TextField
             value={search}
             onChangeText={setSearch}
@@ -116,6 +134,7 @@ export default function Shop() {
         ) : (
           <EmptyState
             icon={kind === 'part' ? 'cog-outline' : 'construct-outline'}
+            art="catalog"
             title={q ? `Nothing matches “${q}”` : 'Nothing listed nearby yet'}
             body={
               q
@@ -128,3 +147,14 @@ export default function Shop() {
     />
   );
 }
+
+const styles = StyleSheet.create({
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.brand,
+  },
+});

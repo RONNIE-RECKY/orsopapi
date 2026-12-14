@@ -1,6 +1,7 @@
 import {
   ACTIVE_REQUEST_STATUSES,
   ASSIGNED_REQUEST_STATUSES,
+  billLines,
   canCustomerCancel,
   canProviderAdvance,
   canProviderCancel,
@@ -162,6 +163,7 @@ export class RequestService {
         r.billedAt && r.amountDue !== null
           ? {
               amount: r.amountDue,
+              lines: billLines(r.quote, r.amountDue),
               sentAt: r.billedAt.toISOString(),
               method: r.paymentMethod,
               paidAt: r.paidAt?.toISOString() ?? null,
@@ -182,8 +184,12 @@ export class RequestService {
         : null,
       customer: customer
         ? {
-            name: customer.fullName,
-            phone: assigned || viewer === 'admin' ? customer.phone : maskPhone(customer.phone),
+            name: customer.deletedAt ? 'Deleted account' : customer.fullName,
+            phone: customer.deletedAt
+              ? ''
+              : assigned || viewer === 'admin'
+                ? customer.phone
+                : maskPhone(customer.phone),
             location: assigned ? (r.customerLocation ?? r.pickup) : null,
           }
         : null,
@@ -829,23 +835,24 @@ export class RequestService {
    * Fixed-price jobs are billed at the locked quote. Repairs are billed at
    * whatever the provider and customer agreed after diagnosis.
    */
-  private billAmount(r: ServiceRequest, entered: number | undefined): number {
+  /** A fixed job is billed at its locked price; a repair at the diagnosis fee plus the agreed repair. */
+  private billAmount(r: ServiceRequest, repair: number | undefined): number {
     if (r.quote?.mode === 'fixed') return r.quote.amount;
-    if (entered === undefined) {
+    if (repair === undefined) {
       throw new AppError(
         422,
-        'amount_required',
-        'Enter the price you agreed with the customer, including the call-out',
+        'repair_price_required',
+        'Enter the repair price you agreed with the customer, or 0 if they only want the diagnosis',
       );
     }
-    return entered;
+    return (r.quote?.amount ?? 0) + repair;
   }
 
   /**
    * The provider sends the driver what they owe. It can be sent again with a
    * new amount until the driver has paid, for when the price is renegotiated.
    */
-  async sendBill(providerId: string, id: string, entered?: number) {
+  async sendBill(providerId: string, id: string, repair?: number) {
     const r = await this.load(id);
     if (r.providerId !== providerId) throw notFound('Job');
     if (!BILLABLE.includes(r.status)) {
@@ -857,7 +864,7 @@ export class RequestService {
       throw conflict('payment_pending', 'The customer is approving a payment. Wait for it to go through.');
     }
 
-    const amount = this.billAmount(r, entered);
+    const amount = this.billAmount(r, repair);
     const now = new Date();
     const [updated] = await this.ctx.db
       .update(serviceRequests)

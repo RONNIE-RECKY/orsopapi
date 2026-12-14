@@ -103,17 +103,17 @@ mark a fuel out of stock from the partner app at any time.
 
 ### Pricing
 
-| Job                                    | Who sets the price                              | What the driver sees before asking          |
-| -------------------------------------- | ----------------------------------------------- | ------------------------------------------- |
-| Jump start, new battery fitted         | Each mechanic / auto electrician                | Fixed price range from partners nearby      |
-| Puncture repair, fit spare wheel       | Each mechanic / tyre service                    | Fixed price range from partners nearby      |
-| Tow                                    | Each tow operator: hook-up fee + rate per km    | Fixed price for the distance to drop-off    |
-| Fuel delivery                          | Each station: its own pump price + delivery fee | Each station's price for the litres ordered |
-| Breakdown repair (fault not yet known) | Call-out fee as a guide; price agreed on site   | Call-out fee range and Okoa's service fee   |
-| Parts and car services in the shop     | Each business, per item, and per fitting        | The item price, fitting and delivery chosen |
+| Job                                    | Who sets the price                                 | What the driver sees before asking                 |
+| -------------------------------------- | -------------------------------------------------- | -------------------------------------------------- |
+| Jump start, new battery fitted         | Each mechanic / auto electrician                   | Fixed price range from partners nearby             |
+| Puncture repair, fit spare wheel       | Each mechanic / tyre service                       | Fixed price range from partners nearby             |
+| Tow                                    | Each tow operator: hook-up fee + rate per km       | Fixed price for the distance to drop-off           |
+| Fuel delivery                          | Each station: its own pump price + delivery fee    | Each station's price for the litres ordered        |
+| Breakdown repair (fault not yet known) | Each garage's diagnosis fee; repair agreed on site | Each garage's diagnosis fee and Okoa's service fee |
+| Parts and car services in the shop     | Each business, per item, and per fitting           | The item price, fitting and delivery chosen        |
 
 A partner only receives offers for the jobs they have priced. Until partners nearby have priced a job, the app shows
-typical Kampala prices instead (call-out UGX 30,000; jump start UGX 25,000; tow UGX 150,000 + UGX 5,000/km), and labels
+typical Kampala prices instead (diagnosis UGX 30,000; jump start UGX 25,000; tow UGX 150,000 + UGX 5,000/km), and labels
 them as such. Fuel is always priced by the station the driver chooses.
 
 ### The shop

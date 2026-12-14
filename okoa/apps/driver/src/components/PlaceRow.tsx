@@ -13,7 +13,9 @@ export function PlaceRow({ place }: { place: PlaceDTO }) {
             : `${name} ${formatMoney(price!)}`;
         })
         .join('  ·  ')
-    : null;
+    : place.rates.diagnosis
+      ? `Diagnosis ${formatMoney(place.rates.diagnosis)}`
+      : null;
 
   return (
     <Pressable

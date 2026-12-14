@@ -12,9 +12,19 @@ import {
   providerDecisionSchema,
   staffLoginSchema,
 } from '@okoa/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { parse } from '../../lib/errors';
+import { forbidden, parse, unauthorized } from '../../lib/errors';
+import { clientInfo } from '../auth/routes';
+
+/**
+ * The console's refresh token lives in an httpOnly cookie that only these
+ * routes receive, so page scripts never see it. The custom header forces a
+ * CORS preflight, which keeps other sites from driving these routes.
+ */
+const SESSION_COOKIE = 'okoa_console';
+const COOKIE_PATH = '/v1/admin/auth';
+const CONSOLE_HEADER = 'x-okoa-console';
 
 const adjustmentSchema = z.object({
   amount: z
@@ -31,9 +41,50 @@ type IdParams = { Params: { id: string } };
 export default async function adminRoutes(app: FastifyInstance) {
   const { admin, billing, orders, payments } = app.services;
 
-  app.post('/auth/login', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (req) => {
-    const body = parse(staffLoginSchema, req.body);
-    return admin.login(body.email, body.password, req.headers['user-agent']);
+  const { config } = app.ctx;
+
+  const fromConsole = async (req: FastifyRequest) => {
+    if (req.headers[CONSOLE_HEADER] !== '1') throw forbidden('Sign in from the Okoa console');
+  };
+  const keepSession = (reply: FastifyReply, refreshToken: string) =>
+    reply.setCookie(SESSION_COOKIE, refreshToken, {
+      httpOnly: true,
+      secure: config.isProduction || config.publicUrl.startsWith('https://'),
+      sameSite: 'strict',
+      path: COOKIE_PATH,
+      maxAge: config.consoleSessionDays * 86_400,
+    });
+  const dropSession = (reply: FastifyReply) => reply.clearCookie(SESSION_COOKIE, { path: COOKIE_PATH });
+
+  app.post(
+    '/auth/login',
+    { preHandler: fromConsole, config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } },
+    async (req, reply) => {
+      const body = parse(staffLoginSchema, req.body);
+      const { session, refreshToken } = await admin.login(body.email, body.password, clientInfo(req));
+      keepSession(reply, refreshToken);
+      return session;
+    },
+  );
+
+  app.post('/auth/refresh', { preHandler: fromConsole }, async (req, reply) => {
+    const token = req.cookies[SESSION_COOKIE];
+    if (!token) throw unauthorized();
+    try {
+      const { session, refreshToken } = await admin.refreshSession(token, clientInfo(req));
+      keepSession(reply, refreshToken);
+      return session;
+    } catch (err) {
+      dropSession(reply);
+      throw err;
+    }
+  });
+
+  app.post('/auth/logout', { preHandler: fromConsole }, async (req, reply) => {
+    const token = req.cookies[SESSION_COOKIE];
+    if (token) await app.services.auth.logout(token);
+    dropSession(reply);
+    return reply.code(204).send();
   });
 
   await app.register(async (secured) => {

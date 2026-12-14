@@ -75,6 +75,7 @@ export default function Activity() {
         ) : current || open.length ? undefined : tab === 'requests' ? (
           <EmptyState
             icon="car-outline"
+            art="activity"
             title="No requests yet"
             body="When you request a mechanic, tow or fuel, it will show up here."
             action={<Button title="Get help now" size="md" onPress={() => router.push('/')} />}
@@ -82,6 +83,7 @@ export default function Activity() {
         ) : (
           <EmptyState
             icon="cart-outline"
+            art="orders"
             title="No orders yet"
             body="Order spare parts and book car services from verified businesses near you."
             action={<Button title="Browse the shop" size="md" onPress={() => router.push('/shop')} />}

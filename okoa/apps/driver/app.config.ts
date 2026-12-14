@@ -1,6 +1,6 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-const BRAND = '#F25C05';
+const BRAND = '#0A7A4B';
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,

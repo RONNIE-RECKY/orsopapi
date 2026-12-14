@@ -210,7 +210,7 @@ describe('provider onboarding', () => {
       method: 'PATCH',
       url: '/v1/provider',
       token,
-      payload: { rates: { towBase: 140_000, towPerKm: 4_500, callout: 30_000 } },
+      payload: { rates: { towBase: 140_000, towPerKm: 4_500, diagnosis: 30_000 } },
     });
     expect(priced.status).toBe(200);
     // Rates that do not apply to a tow operator are dropped.

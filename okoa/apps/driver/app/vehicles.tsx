@@ -3,6 +3,7 @@ import {
   Card,
   Chip,
   colors,
+  confirm,
   Divider,
   errorMessage,
   Icon,
@@ -15,7 +16,7 @@ import {
 } from '@okoa/mobile';
 import { VEHICLE_CLASS_LABEL, VEHICLE_CLASSES, type VehicleClass } from '@okoa/shared';
 import { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useAddVehicle, useRemoveVehicle, useVehicles } from '@/api';
 
 export default function Vehicles() {
@@ -63,12 +64,15 @@ export default function Vehicles() {
                     <Pressable
                       hitSlop={8}
                       accessibilityLabel={`Remove ${v.make} ${v.model}`}
-                      onPress={() =>
-                        Alert.alert('Remove this vehicle?', `${v.make} ${v.model} · ${v.plate}`, [
-                          { text: 'Cancel', style: 'cancel' },
-                          { text: 'Remove', style: 'destructive', onPress: () => remove.mutate(v.id) },
-                        ])
-                      }
+                      onPress={async () => {
+                        const ok = await confirm({
+                          title: 'Remove this vehicle?',
+                          message: `${v.make} ${v.model} · ${v.plate}`,
+                          action: 'Remove',
+                          destructive: true,
+                        });
+                        if (ok) remove.mutate(v.id);
+                      }}
                     >
                       <Icon name="trash-outline" size={20} color={colors.danger} />
                     </Pressable>

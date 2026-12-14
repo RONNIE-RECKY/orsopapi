@@ -27,12 +27,12 @@ async function startWork(token: string, id: string) {
   }
 }
 
-function bill(token: string, id: string, amount?: number) {
+function bill(token: string, id: string, repair?: number) {
   return call<ServiceRequestDTO>(t.app, {
     method: 'POST',
     url: `/v1/provider/jobs/${id}/bill`,
     token,
-    payload: amount === undefined ? {} : { amount },
+    payload: repair === undefined ? {} : { repair },
   });
 }
 
@@ -59,7 +59,7 @@ describe('provider pricing', () => {
   it('quotes a price range from the prices nearby providers have set', async () => {
     await seedProvider(t, { phone: '0700000101', type: 'auto_electrician', ...north(1), rates: { jumpStart: 20_000 } });
     await seedProvider(t, { phone: '0700000102', type: 'mechanic', ...north(2), rates: { jumpStart: 30_000 } });
-    await seedProvider(t, { phone: '0700000103', type: 'mechanic', ...north(3), rates: { callout: 25_000 } });
+    await seedProvider(t, { phone: '0700000103', type: 'mechanic', ...north(3), rates: { diagnosis: 25_000 } });
     const driver = await signIn(t, '0772200100');
 
     const guide = await call<PriceGuide>(t.app, {
@@ -93,13 +93,13 @@ describe('provider pricing', () => {
       phone: '0700000111',
       type: 'mechanic',
       ...north(0.5),
-      rates: { callout: 30_000 },
+      rates: { diagnosis: 30_000 },
     });
     const priced = await seedProvider(t, {
       phone: '0700000112',
       type: 'auto_electrician',
       ...north(2),
-      rates: { callout: 30_000, batteryReplacement: 320_000 },
+      rates: { diagnosis: 30_000, batteryReplacement: 320_000 },
     });
     const driver = await signIn(t, '0772200200');
 
@@ -165,7 +165,7 @@ describe('provider pricing', () => {
       phone: '0700000121',
       type: 'mechanic',
       ...north(1),
-      rates: { callout: 35_000 },
+      rates: { diagnosis: 35_000 },
     });
     const driver = await signIn(t, '0772200300');
     const { body: request } = await call<ServiceRequestDTO>(t.app, {
@@ -208,12 +208,20 @@ describe('provider pricing', () => {
 
     const missing = await bill(mech.session.accessToken, request.id);
     expect(missing.status).toBe(422);
-    expect(missing.body).toMatchObject({ error: { code: 'amount_required' } });
+    expect(missing.body).toMatchObject({ error: { code: 'repair_price_required' } });
 
-    // The price can be corrected until the driver pays.
-    await bill(mech.session.accessToken, request.id, 200_000);
-    const billed = await bill(mech.session.accessToken, request.id, 185_000);
-    expect(billed.body.bill).toMatchObject({ amount: 185_000, method: null, paidAt: null });
+    // The garage's diagnosis fee plus the repair agreed; it can be corrected until the driver pays.
+    await bill(mech.session.accessToken, request.id, 165_000);
+    const billed = await bill(mech.session.accessToken, request.id, 150_000);
+    expect(billed.body.bill).toMatchObject({
+      amount: 185_000,
+      lines: [
+        { label: 'Diagnosis', amount: 35_000 },
+        { label: 'Repair agreed on site', amount: 150_000 },
+      ],
+      method: null,
+      paidAt: null,
+    });
     expect(t.push.sent.at(-1)?.message.title).toBe('Your bill is ready');
 
     const unpaid = await finish(mech.session.accessToken, request.id);
@@ -246,7 +254,7 @@ describe('provider pricing', () => {
   });
 
   it('refunds the driver’s service fee when nobody is paired', async () => {
-    await seedProvider(t, { phone: '0700000141', type: 'mechanic', ...north(1), rates: { callout: 35_000 } });
+    await seedProvider(t, { phone: '0700000141', type: 'mechanic', ...north(1), rates: { diagnosis: 35_000 } });
     const driver = await signIn(t, '0772200500');
     const { body: request } = await call<ServiceRequestDTO>(t.app, {
       method: 'POST',
@@ -269,7 +277,7 @@ describe('provider pricing', () => {
       phone: '0700000151',
       type: 'mechanic',
       ...north(1),
-      rates: { callout: 35_000 },
+      rates: { diagnosis: 35_000 },
     });
     // The sandbox declines numbers ending in 000000.
     const driver = await signIn(t, '0772000000');

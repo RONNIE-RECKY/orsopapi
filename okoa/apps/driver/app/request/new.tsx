@@ -6,6 +6,7 @@ import {
   describeLocation,
   errorMessage,
   IconBadge,
+  Pill,
   Map,
   Notice,
   PriceLines,
@@ -13,6 +14,7 @@ import {
   Row,
   Screen,
   SectionTitle,
+  Segmented,
   space,
   Stepper,
   Text,
@@ -24,6 +26,7 @@ import {
   formatDistance,
   formatMoney,
   formatPriceRange,
+  FUEL_TYPE_LABEL,
   ISSUE_LABEL,
   ISSUE_TYPES,
   JOB_TYPE_CONFIG,
@@ -76,6 +79,7 @@ export default function NewRequest() {
   const [pickingDestination, setPickingDestination] = useState(false);
   const [vehicleId, setVehicleId] = useState<string | null>(null);
   const [stationId, setStationId] = useState<string | null>(null);
+  const [stationOrder, setStationOrder] = useState<StationOrder>('cheapest');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -84,14 +88,6 @@ export default function NewRequest() {
   const stations = useFuelStations(service === 'fuel' ? pickup : null, fuelType, litres);
   const create = useCreateRequest();
   const station = stations.data?.find((s) => s.provider.id === stationId && s.available) ?? null;
-
-  // Keep a station chosen: the nearest that can deliver, unless the driver picked one that still can.
-  useEffect(() => {
-    const list = stations.data;
-    if (!list) return;
-    if (stationId && list.some((s) => s.provider.id === stationId && s.available)) return;
-    setStationId(list.find((s) => s.available)?.provider.id ?? null);
-  }, [stations.data, stationId]);
 
   useEffect(() => {
     if (here.location && !pickup) setPickup(here.location);
@@ -311,21 +307,32 @@ export default function NewRequest() {
               </Row>
             </View>
             <View>
+              <SectionTitle>{`${FUEL_TYPE_LABEL[fuelType]} prices near you`}</SectionTitle>
+              <View style={{ gap: space.sm }}>
+                <Segmented<StationOrder>
+                  value={stationOrder}
+                  onChange={setStationOrder}
+                  options={[
+                    { value: 'cheapest', label: 'Cheapest first' },
+                    { value: 'nearest', label: 'Nearest first' },
+                  ]}
+                />
+                <StationList
+                  stations={stations.data}
+                  order={stationOrder}
+                  loading={stations.isLoading}
+                  selected={station?.provider.id ?? null}
+                  onSelect={setStationId}
+                  fuelType={fuelType}
+                />
+              </View>
+            </View>
+            <View>
               <SectionTitle>How much?</SectionTitle>
               <Stepper value={litres} onChange={setLitres} step={5} min={5} max={40} format={(v) => `${v} litres`} />
               <Text variant="caption" color={colors.muted} style={{ marginTop: space.xs }}>
-                Enough to reach the nearest station. Delivered in a sealed jerrycan.
+                Enough to reach a station. Delivered in a sealed jerrycan.
               </Text>
-            </View>
-            <View>
-              <SectionTitle>Choose a station</SectionTitle>
-              <StationList
-                stations={stations.data}
-                loading={stations.isLoading}
-                selected={station?.provider.id ?? null}
-                onSelect={setStationId}
-                fuelType={fuelType}
-              />
             </View>
           </>
         ) : null}
@@ -400,14 +407,28 @@ function JobOption({ job, selected, onPress }: { job: JobType; selected: boolean
   );
 }
 
+type StationOrder = 'cheapest' | 'nearest';
+
+/** Stations that can deliver come first, by pump price or by distance; the rest follow with the reason. */
+function sortStations(stations: FuelStationOptionDTO[], order: StationOrder) {
+  const byPrice = (a: FuelStationOptionDTO, b: FuelStationOptionDTO) =>
+    (a.pricePerLitre ?? Infinity) - (b.pricePerLitre ?? Infinity) || a.distanceM - b.distanceM;
+  const byDistance = (a: FuelStationOptionDTO, b: FuelStationOptionDTO) => a.distanceM - b.distanceM;
+  return [...stations].sort(
+    (a, b) => Number(b.available) - Number(a.available) || (order === 'cheapest' ? byPrice : byDistance)(a, b),
+  );
+}
+
 function StationList({
   stations,
+  order,
   loading,
   selected,
   onSelect,
   fuelType,
 }: {
   stations: FuelStationOptionDTO[] | undefined;
+  order: StationOrder;
   loading: boolean;
   selected: string | null;
   onSelect: (id: string) => void;
@@ -417,6 +438,7 @@ function StationList({
     return loading ? <ActivityIndicator color={colors.brand} style={{ alignSelf: 'flex-start' }} /> : null;
   }
   const open = stations.filter((s) => s.available);
+  const cheapest = Math.min(...open.map((s) => s.pricePerLitre ?? Infinity));
   return (
     <View style={{ gap: space.sm }}>
       {open.length === 0 ? (
@@ -426,14 +448,17 @@ function StationList({
           body={`Stations must be online and have ${fuelType} in stock. Try again in a few minutes, or find a station near you.`}
         />
       ) : null}
-      {stations.slice(0, 8).map((s) => (
-        <StationOption
-          key={s.provider.id}
-          station={s}
-          selected={selected === s.provider.id}
-          onPress={() => onSelect(s.provider.id)}
-        />
-      ))}
+      {sortStations(stations, order)
+        .slice(0, 8)
+        .map((s) => (
+          <StationOption
+            key={s.provider.id}
+            station={s}
+            cheapest={s.available && open.length > 1 && s.pricePerLitre === cheapest}
+            selected={selected === s.provider.id}
+            onPress={() => onSelect(s.provider.id)}
+          />
+        ))}
       {open.length === 0 ? (
         <Button
           title="Fuel stations near you"
@@ -448,17 +473,20 @@ function StationList({
 
 function StationOption({
   station,
+  cheapest,
   selected,
   onPress,
 }: {
   station: FuelStationOptionDTO;
+  cheapest: boolean;
   selected: boolean;
   onPress: () => void;
 }) {
   const { provider, quote, available } = station;
+  const delivery = quote?.lines.find((l) => !l.goods);
   const facts = [
     formatDistance(station.distanceM * ROAD_DISTANCE_FACTOR),
-    station.pricePerLitre ? `${formatMoney(station.pricePerLitre)} a litre` : null,
+    delivery ? `delivery ${formatMoney(delivery.amount, quote!.currency)}` : null,
   ].filter(Boolean);
   return (
     <Pressable
@@ -468,18 +496,12 @@ function StationOption({
       accessibilityState={{ selected, disabled: !available }}
       style={[styles.option, selected && styles.optionSelected, !available && { opacity: 0.6 }]}
     >
-      <IconBadge
-        glyph="gas-station"
-        size={40}
-        color={selected ? colors.brand : colors.inkSoft}
-        background={selected ? colors.brandSoft : colors.canvas}
-      />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Row justify="space-between" gap={space.sm}>
-          <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Row gap={space.sm}>
+          <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
             {provider.businessName}
           </Text>
-          {quote && available ? <Text variant="bodyStrong">{formatMoney(quote.amount, quote.currency)}</Text> : null}
+          {cheapest ? <Pill label="Cheapest" tone="success" /> : null}
         </Row>
         <Text variant="caption" color={colors.muted} numberOfLines={1}>
           {facts.join(' · ')}
@@ -490,6 +512,22 @@ function StationOption({
             {available ? 'Open for deliveries' : station.unavailableReason}
           </Text>
         </Row>
+      </View>
+      <View style={{ alignItems: 'flex-end' }}>
+        {station.pricePerLitre ? (
+          <>
+            <Text variant="heading" color={selected ? colors.brand : colors.ink}>
+              {formatMoney(station.pricePerLitre)}
+            </Text>
+            <Text variant="micro" color={colors.muted}>
+              PER LITRE
+            </Text>
+          </>
+        ) : (
+          <Text variant="caption" color={colors.muted}>
+            No price
+          </Text>
+        )}
       </View>
     </Pressable>
   );
@@ -508,7 +546,7 @@ function StationTotal({ station }: { station: FuelStationOptionDTO }) {
   );
 }
 
-/** The price line above the request button: a fixed price, or the call-out for a repair. */
+/** The price line above the request button: a fixed price, or the diagnosis fee for a repair. */
 function PriceSummary({ guide, loading }: { guide: EstimateDTO | undefined; loading: boolean }) {
   if (!guide) {
     return loading ? <ActivityIndicator color={colors.brand} style={{ alignSelf: 'flex-start' }} /> : null;
@@ -525,7 +563,7 @@ function PriceSummary({ guide, loading }: { guide: EstimateDTO | undefined; load
       <Nearby nearby={guide.nearby} />
       <Row justify="space-between" gap={space.md}>
         <Text variant="caption" color={colors.muted} style={{ flex: 1 }}>
-          {fixed ? `Fixed price, ${source}` : `Call-out fee, ${source}`}
+          {fixed ? `Fixed price, ${source}` : `Diagnosis fee, ${source}`}
         </Text>
         <Text variant="bodyStrong">{formatPriceRange(guide)}</Text>
       </Row>

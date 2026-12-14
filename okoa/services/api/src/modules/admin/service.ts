@@ -21,6 +21,7 @@ import type { AppContext } from '../../context';
 import {
   auditLogs,
   billingCharges,
+  loginFailures,
   orders,
   providerDocuments,
   providers,
@@ -30,7 +31,8 @@ import {
   type Provider,
 } from '../../db/schema';
 import { hashPassword, randomToken, verifyPassword } from '../../lib/crypto';
-import { AppError, conflict, notFound, unauthorized } from '../../lib/errors';
+import type { ClientInfo } from '../../lib/device';
+import { AppError, conflict, notFound, tooMany, unauthorized } from '../../lib/errors';
 import { startOfMonth } from '../../lib/time';
 import type { AuthService } from '../auth/service';
 import type { BillingService } from '../billing/service';
@@ -58,6 +60,17 @@ const PROVIDER_MESSAGES: Record<Decision, (reason: string | null) => { title: st
   reinstate: () => ({ title: 'Account reinstated', body: 'You can go online and receive jobs again.' }),
 };
 
+/** Wrong passwords allowed per email before the console stops accepting any for a while. */
+const LOGIN_FAILURES_BEFORE_LOCK = 5;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+
+export interface StaffSignIn {
+  session: StaffSessionDTO;
+  refreshToken: string;
+}
+
+type LoginFailure = typeof loginFailures.$inferSelect;
+
 export class AdminService {
   /** Compared against when an email is unknown so response time does not reveal valid accounts. */
   private readonly decoyHash = hashPassword(randomToken());
@@ -69,20 +82,68 @@ export class AdminService {
     readonly orders: OrderService,
   ) {}
 
-  async login(email: string, password: string, userAgent?: string): Promise<StaffSessionDTO> {
-    const member = await this.ctx.db.query.staff.findFirst({ where: eq(staff.email, email.toLowerCase()) });
-    const ok = await verifyPassword(password, member?.passwordHash ?? (await this.decoyHash));
-    if (!member || !ok || member.disabledAt) throw unauthorized('Email or password is incorrect');
+  /**
+   * Locks an email after repeated wrong passwords, whether or not a staff member
+   * has that email, so the lock itself does not reveal which accounts exist.
+   */
+  async login(rawEmail: string, password: string, client: ClientInfo): Promise<StaffSignIn> {
+    const { db } = this.ctx;
+    const email = rawEmail.trim().toLowerCase();
+    const failure = await db.query.loginFailures.findFirst({ where: eq(loginFailures.email, email) });
+    if (failure?.lockedUntil && failure.lockedUntil > new Date()) {
+      throw tooMany('Too many wrong passwords. Try again in 15 minutes or ask an admin to reset yours.');
+    }
 
-    await this.ctx.db.update(staff).set({ lastLoginAt: new Date() }).where(eq(staff.id, member.id));
-    const tokens = await this.auth.issue({ sub: member.id, kind: 'staff', role: member.role }, userAgent);
-    return { ...tokens, staff: { id: member.id, email: member.email, name: member.name, role: member.role } };
+    const member = await db.query.staff.findFirst({ where: eq(staff.email, email) });
+    const ok = await verifyPassword(password, member?.passwordHash ?? (await this.decoyHash));
+    if (!member || !ok || member.disabledAt) {
+      await this.recordLoginFailure(email, failure);
+      throw unauthorized('Email or password is incorrect');
+    }
+
+    if (failure) await db.delete(loginFailures).where(eq(loginFailures.email, email));
+    await db.update(staff).set({ lastLoginAt: new Date() }).where(eq(staff.id, member.id));
+    const { accessToken, refreshToken, expiresIn } = await this.auth.issue(
+      { sub: member.id, kind: 'staff', role: member.role },
+      client,
+    );
+    return { refreshToken, session: { accessToken, expiresIn, staff: this.staffDTO(member) } };
+  }
+
+  private async recordLoginFailure(email: string, previous: LoginFailure | undefined) {
+    const now = new Date();
+    const fresh = !previous || now.getTime() - previous.windowStartedAt.getTime() > LOGIN_WINDOW_MS;
+    const failures = fresh ? 1 : previous.failures + 1;
+    const values = {
+      failures,
+      windowStartedAt: fresh ? now : previous.windowStartedAt,
+      lockedUntil: failures >= LOGIN_FAILURES_BEFORE_LOCK ? new Date(now.getTime() + LOGIN_WINDOW_MS) : null,
+    };
+    await this.ctx.db
+      .insert(loginFailures)
+      .values({ email, ...values })
+      .onConflictDoUpdate({ target: loginFailures.email, set: values });
+    if (values.lockedUntil) this.ctx.log.warn({ failures }, 'console sign-in locked after repeated wrong passwords');
+  }
+
+  async refreshSession(refreshToken: string, client: ClientInfo): Promise<StaffSignIn> {
+    const issued = await this.auth.refresh(refreshToken, 'staff', client);
+    const member = await this.ctx.db.query.staff.findFirst({ where: eq(staff.id, issued.subject.sub) });
+    if (!member) throw unauthorized();
+    return {
+      refreshToken: issued.refreshToken,
+      session: { accessToken: issued.accessToken, expiresIn: issued.expiresIn, staff: this.staffDTO(member) },
+    };
+  }
+
+  private staffDTO(member: typeof staff.$inferSelect) {
+    return { id: member.id, email: member.email, name: member.name, role: member.role };
   }
 
   async me(staffId: string) {
     const member = await this.ctx.db.query.staff.findFirst({ where: eq(staff.id, staffId) });
     if (!member) throw notFound('Staff member');
-    return { id: member.id, email: member.email, name: member.name, role: member.role };
+    return this.staffDTO(member);
   }
 
   async stats(): Promise<AdminStatsDTO> {

@@ -1,10 +1,11 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { signOut, useSession } from '../api';
 import { useStats } from '../queries';
 import { CartIcon, GridIcon, MapIcon, PhoneIcon, PinIcon, RouteIcon, ShieldIcon, StoreIcon, WalletIcon } from './icons';
 
 export function Layout() {
   const session = useSession();
+  const { pathname } = useLocation();
   const stats = useStats();
   const staff = session.status === 'signedIn' ? session.staff : null;
   const pending = stats.data?.pendingReviews ?? 0;
@@ -58,7 +59,9 @@ export function Layout() {
         ) : null}
       </aside>
       <main className="main">
-        <Outlet />
+        <div key={pathname} className="page-enter">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

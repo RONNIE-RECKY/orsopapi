@@ -110,19 +110,19 @@ export function QuoteBox({ quote, locked }: { quote: Quote; locked?: boolean }) 
       <Row justify="space-between" align="flex-end">
         <View style={{ gap: 2 }}>
           <Text variant="micro" color={colors.muted}>
-            {fixed ? (locked ? 'AGREED PRICE' : 'YOUR PRICE') : 'CALL-OUT'}
+            {fixed ? (locked ? 'AGREED PRICE' : 'YOUR PRICE') : 'YOUR DIAGNOSIS FEE'}
           </Text>
           <Text variant="title">{formatMoney(quote.amount, quote.currency)}</Text>
         </View>
         <Text variant="caption" color={colors.muted}>
-          {fixed ? 'Fixed' : 'Estimate'}
+          {fixed ? 'Fixed' : 'Plus the repair'}
         </Text>
       </Row>
       {fixed && quote.lines.length > 1 ? <PriceLines lines={quote.lines} currency={quote.currency} /> : null}
       <Text variant="caption" color={colors.muted}>
         {fixed
           ? 'From your price list. The customer was shown this price and pays it in the app or in cash.'
-          : 'Diagnose the fault, agree the price with the customer, then send them the bill from the job screen.'}
+          : 'Find the fault, agree the repair price with the customer, then bill it from the job screen on top of this fee.'}
       </Text>
     </View>
   );
