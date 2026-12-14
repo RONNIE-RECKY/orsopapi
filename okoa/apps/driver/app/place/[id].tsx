@@ -26,6 +26,7 @@ import {
   PROVIDER_RATE_KEYS,
   PROVIDER_TYPE_CONFIG,
   RATE_FIELD_CONFIG,
+  type FuelType,
   type ServiceKind,
 } from '@okoa/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -122,7 +123,11 @@ export default function PlaceDetail() {
                 <Info
                   key={fuel}
                   label={fuel[0]!.toUpperCase() + fuel.slice(1)}
-                  value={`${formatMoney(price!)} / litre`}
+                  value={
+                    place.fuelOutOfStock.includes(fuel as FuelType)
+                      ? `${formatMoney(price!)} / litre · out of stock`
+                      : `${formatMoney(price!)} / litre`
+                  }
                 />
               ))
             : null}

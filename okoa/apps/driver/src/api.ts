@@ -4,12 +4,16 @@ import type {
   CatalogKind,
   CreateOrderInput,
   CreateRequestInput,
+  EstimateDTO,
   EstimateRequestInput,
+  FuelStationOptionDTO,
+  FuelType,
   LatLng,
+  MobilePaymentDTO,
   OrderDTO,
+  PayRequestInput,
   PlaceDetailDTO,
   PlaceDTO,
-  PriceGuide,
   ProviderType,
   ServiceRequestDTO,
   ShopItemDTO,
@@ -30,6 +34,7 @@ export const keys = {
   shopItem: (id: string) => ['shop', 'item', id] as const,
   orders: (scope: 'open' | 'history') => ['orders', scope] as const,
   order: (id: string) => ['order', id] as const,
+  payment: (id: string) => ['payment', id] as const,
 };
 
 function roundLocation(at: LatLng | null) {
@@ -56,8 +61,11 @@ export function useServiceRequest(id: string, live: boolean) {
   return useQuery({
     queryKey: keys.request(id),
     queryFn: () => api.get<ServiceRequestDTO>(`/v1/requests/${id}`),
-    // Sockets deliver updates; polling only covers a dropped connection.
+    // Sockets deliver updates; polling only covers a dropped connection. The
+    // cache is seeded when the request is created, so fetch again on opening in
+    // case it changed before the screen was listening.
     refetchInterval: live ? 15_000 : false,
+    refetchOnMount: 'always',
   });
 }
 
@@ -113,7 +121,22 @@ export function usePriceGuide(input: EstimateRequestInput | null) {
     enabled: !!input,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
-    queryFn: () => api.post<PriceGuide>('/v1/requests/estimate', input!),
+    queryFn: () => api.post<EstimateDTO>('/v1/requests/estimate', input!),
+  });
+}
+
+/** Stations that could deliver this order, with their price and whether they can take it now. */
+export function useFuelStations(at: LatLng | null, fuelType: FuelType, litres: number) {
+  return useQuery({
+    queryKey: ['fuel-stations', roundLocation(at), fuelType, litres],
+    enabled: !!at,
+    placeholderData: keepPreviousData,
+    // Stations go on and offline and change prices, so keep it fresh while the driver decides.
+    refetchInterval: 30_000,
+    queryFn: () =>
+      api.get<FuelStationOptionDTO[]>('/v1/requests/fuel-stations', {
+        query: { lat: at!.lat, lng: at!.lng, fuelType, litres },
+      }),
   });
 }
 
@@ -137,6 +160,39 @@ export function useCancelRequest(id: string) {
       qc.setQueryData(keys.activeRequest, null);
       void qc.invalidateQueries({ queryKey: keys.history });
     },
+  });
+}
+
+function useRequestMutation<T>(id: string, fn: (input: T) => Promise<ServiceRequestDTO>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (request: ServiceRequestDTO) => {
+      qc.setQueryData(keys.request(id), request);
+      void qc.invalidateQueries({ queryKey: keys.activeRequest });
+    },
+  });
+}
+
+export function usePayBill(id: string) {
+  return useRequestMutation(id, (input: PayRequestInput) =>
+    api.post<ServiceRequestDTO>(`/v1/requests/${id}/pay`, input),
+  );
+}
+
+export function useRetryServiceFee(id: string) {
+  return useRequestMutation(id, (phone: string | undefined) =>
+    api.post<ServiceRequestDTO>(`/v1/requests/${id}/service-fee`, phone ? { phone } : {}),
+  );
+}
+
+/** Follows a mobile money payment until the payer approves or declines it. */
+export function usePayment(id: string | null | undefined) {
+  return useQuery({
+    queryKey: keys.payment(id ?? ''),
+    enabled: !!id,
+    queryFn: () => api.get<MobilePaymentDTO>(`/v1/payments/${id}`),
+    refetchInterval: (query) => (query.state.data?.status === 'pending' ? 3_000 : false),
   });
 }
 
@@ -200,6 +256,7 @@ export function useOrder(id: string) {
     queryKey: keys.order(id),
     queryFn: () => api.get<OrderDTO>(`/v1/orders/${id}`),
     refetchInterval: 30_000,
+    refetchOnMount: 'always',
   });
 }
 
@@ -209,6 +266,17 @@ export function usePlaceOrder() {
     mutationFn: (input: CreateOrderInput) => api.post<OrderDTO>('/v1/orders', input),
     onSuccess: (order) => {
       qc.setQueryData(keys.order(order.id), order);
+      void qc.invalidateQueries({ queryKey: ['orders'] });
+    },
+  });
+}
+
+export function useRetryOrderPayment(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (phone: string | undefined) => api.post<OrderDTO>(`/v1/orders/${id}/pay`, phone ? { phone } : {}),
+    onSuccess: (order) => {
+      qc.setQueryData(keys.order(id), order);
       void qc.invalidateQueries({ queryKey: ['orders'] });
     },
   });

@@ -21,6 +21,7 @@ import {
   Stars,
   Text,
   TextField,
+  useAuth,
   useSocketEvent,
   useWatchRequest,
   VerifiedBadge,
@@ -34,6 +35,7 @@ import {
   formatDistance,
   formatEta,
   formatMoney,
+  formatPhone,
   formatPriceRange,
   isActiveRequest,
   ISSUE_LABEL,
@@ -41,6 +43,7 @@ import {
   PROVIDER_TYPE_CONFIG,
   SERVICE_KIND_CONFIG,
   type LatLng,
+  type MobilePaymentDTO,
   type ServiceRequestDTO,
 } from '@okoa/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -58,7 +61,15 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { keys, useCancelRequest, useRateRequest, useServiceRequest } from '@/api';
+import {
+  keys,
+  useCancelRequest,
+  usePayBill,
+  usePayment,
+  useRateRequest,
+  useRetryServiceFee,
+  useServiceRequest,
+} from '@/api';
 import { STATUS_TONE } from '@/components/RequestCard';
 import { Timeline } from '@/components/Timeline';
 
@@ -139,7 +150,9 @@ export default function TrackRequest() {
 
         {request.status === 'searching' ? <Searching request={request} /> : null}
         {request.provider && (assigned || request.status === 'completed') ? <ProviderCard request={request} /> : null}
-        {assigned && request.quote ? <AgreedPrice request={request} /> : null}
+        {assigned && request.customerFee ? <ServiceFee request={request} /> : null}
+        {assigned && request.bill ? <Bill request={request} /> : null}
+        {assigned && request.quote && !request.bill ? <AgreedPrice request={request} /> : null}
         {request.status === 'completed' ? <Completed request={request} /> : null}
         {request.status === 'expired' || request.status === 'cancelled' ? <Ended request={request} /> : null}
 
@@ -206,9 +219,217 @@ function AgreedPrice({ request }: { request: ServiceRequestDTO }) {
       {fixed && quote.lines.length > 1 ? <PriceLines lines={quote.lines} currency={quote.currency} /> : null}
       <Text variant="caption" color={colors.muted}>
         {fixed
-          ? 'This price is fixed. Pay the provider directly when the job is done.'
-          : 'Covers coming out and finding the fault. The mechanic agrees the repair price with you before starting.'}
+          ? 'This price is fixed. Pay in the app or in cash when the job is done.'
+          : 'Covers coming out and finding the fault. The mechanic agrees the price with you, then sends the bill here.'}
       </Text>
+    </Card>
+  );
+}
+
+/**
+ * Polls a payment while it waits for approval and refreshes the request once
+ * it settles. The socket usually gets there first; this covers a dropped one.
+ */
+function useFollowPayment(requestId: string, payment: MobilePaymentDTO | null | undefined) {
+  const qc = useQueryClient();
+  const pending = payment?.status === 'pending';
+  const latest = usePayment(pending ? payment.id : null);
+  const settled = pending && latest.data && latest.data.status !== 'pending';
+  useEffect(() => {
+    if (settled) void qc.invalidateQueries({ queryKey: keys.request(requestId) });
+  }, [settled, qc, requestId]);
+}
+
+/** The number to pay from: the account's own, unless the driver types another. */
+function PayerPhone({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const own = useAuth((s) => s.user?.phone ?? '');
+  const [editing, setEditing] = useState(false);
+  if (!editing) {
+    return (
+      <Row justify="space-between" gap={space.md}>
+        <Text variant="caption" color={colors.muted} style={{ flex: 1 }}>
+          Mobile money from {formatPhone(value || own)}
+        </Text>
+        <Text variant="label" color={colors.brand} onPress={() => setEditing(true)}>
+          Use another number
+        </Text>
+      </Row>
+    );
+  }
+  return (
+    <TextField
+      label="Mobile money number"
+      value={value}
+      onChangeText={onChange}
+      keyboardType="phone-pad"
+      placeholder={formatPhone(own)}
+      maxLength={20}
+    />
+  );
+}
+
+/** The driver's flat fee for a breakdown, asked for on their phone when a mechanic accepts. */
+function ServiceFee({ request }: { request: ServiceRequestDTO }) {
+  const fee = request.customerFee!;
+  const retry = useRetryServiceFee(request.id);
+  const [phone, setPhone] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const payment = fee.payment;
+  useFollowPayment(request.id, payment);
+  const amount = formatMoney(fee.amount, request.currency);
+
+  if (payment?.status === 'successful') {
+    return (
+      <Row gap={space.sm} style={styles.feeRow}>
+        <Icon name="checkmark-circle" size={18} color={colors.success} />
+        <Text variant="caption" color={colors.inkSoft} style={{ flex: 1 }}>
+          Okoa service fee of {amount} paid · {payment.reference}
+        </Text>
+      </Row>
+    );
+  }
+
+  async function payAgain() {
+    setError(null);
+    try {
+      await retry.mutateAsync(phone.trim() || undefined);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  if (payment?.status === 'pending') {
+    return (
+      <Card style={{ gap: space.sm }}>
+        <Row gap={space.md}>
+          <ActivityIndicator color={colors.brand} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="bodyStrong">Approve the {amount} service fee</Text>
+            <Text variant="caption" color={colors.muted}>
+              Check {formatPhone(payment.phone)} and enter your mobile money PIN. Your mechanic is already on the way.
+            </Text>
+          </View>
+        </Row>
+      </Card>
+    );
+  }
+
+  return (
+    <Card style={{ gap: space.md }}>
+      <View style={{ gap: 2 }}>
+        <Text variant="bodyStrong">Okoa service fee, {amount}</Text>
+        <Text variant="caption" color={payment ? colors.danger : colors.muted}>
+          {payment
+            ? (payment.failureReason ?? 'The payment did not go through.')
+            : 'Charged now that a mechanic is paired with you. It is not refunded if you cancel from here.'}
+        </Text>
+      </View>
+      <PayerPhone value={phone} onChange={setPhone} />
+      {error ? <Notice tone="danger" title={error} /> : null}
+      <Button
+        title={payment ? 'Try again' : `Pay ${amount}`}
+        size="md"
+        loading={retry.isPending}
+        onPress={() => void payAgain()}
+      />
+    </Card>
+  );
+}
+
+/** The provider's bill, paid in the app or handed over in cash. */
+function Bill({ request }: { request: ServiceRequestDTO }) {
+  const bill = request.bill!;
+  const pay = usePayBill(request.id);
+  const [phone, setPhone] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const payment = bill.payment;
+  useFollowPayment(request.id, payment);
+  const amount = formatMoney(bill.amount, request.currency);
+  const business = request.provider?.businessName ?? 'your provider';
+
+  async function choose(method: 'mobile_money' | 'cash') {
+    setError(null);
+    try {
+      await pay.mutateAsync(method === 'cash' ? { method } : { method, phone: phone.trim() || undefined });
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  if (bill.paidAt) {
+    return (
+      <Notice
+        tone="success"
+        title={`Paid ${amount}${bill.method === 'mobile_money' ? ' in the app' : ' in cash'}`}
+        body={
+          payment?.status === 'successful' ? `Reference ${payment.reference}.` : `${business} confirmed your payment.`
+        }
+      />
+    );
+  }
+
+  const approving = payment?.status === 'pending';
+  const lines = request.quote?.mode === 'fixed' ? request.quote.lines : null;
+
+  return (
+    <Card style={{ gap: space.md }}>
+      <View style={{ gap: 2 }}>
+        <Text variant="micro" color={colors.muted}>
+          YOUR BILL
+        </Text>
+        <Row justify="space-between" align="flex-end">
+          <Text variant="title">{amount}</Text>
+          <Text variant="caption" color={colors.muted}>
+            from {business}
+          </Text>
+        </Row>
+      </View>
+      {lines && lines.length > 1 ? <PriceLines lines={lines} currency={request.currency} /> : null}
+
+      {approving ? (
+        <Row gap={space.md}>
+          <ActivityIndicator color={colors.brand} />
+          <Text variant="caption" color={colors.inkSoft} style={{ flex: 1 }}>
+            Approve the payment on {formatPhone(payment.phone)} with your mobile money PIN.
+          </Text>
+        </Row>
+      ) : bill.method === 'cash' ? (
+        <Notice
+          tone="info"
+          title={`Pay ${business} ${amount} in cash`}
+          body="They confirm in their app once they have it. You can still pay in the app instead."
+        />
+      ) : payment?.status === 'failed' ? (
+        <Notice tone="danger" title="The payment did not go through" body={payment.failureReason} />
+      ) : (
+        <Text variant="caption" color={colors.muted}>
+          Check the amount matches what you agreed before you pay.
+        </Text>
+      )}
+
+      {approving ? null : (
+        <>
+          <PayerPhone value={phone} onChange={setPhone} />
+          {error ? <Notice tone="danger" title={error} /> : null}
+          <Button
+            title={`Pay ${amount} with mobile money`}
+            icon="phone-portrait-outline"
+            loading={pay.isPending && pay.variables?.method === 'mobile_money'}
+            disabled={pay.isPending}
+            onPress={() => void choose('mobile_money')}
+          />
+          {bill.method !== 'cash' ? (
+            <Button
+              title="I’ll pay in cash"
+              icon="cash-outline"
+              variant="secondary"
+              loading={pay.isPending && pay.variables?.method === 'cash'}
+              disabled={pay.isPending}
+              onPress={() => void choose('cash')}
+            />
+          ) : null}
+        </>
+      )}
     </Card>
   );
 }
@@ -218,7 +439,7 @@ function StatusHeader({ request, approachMeters }: { request: ServiceRequestDTO;
   return (
     <View style={{ gap: space.xs }}>
       <Pill label={jobTitle(request.job, request.issue)} tone={STATUS_TONE[request.status]} />
-      <Text variant="title">{customerStatusLabel(request.status, request.service)}</Text>
+      <Text variant="title">{customerStatusLabel(request.status, request.service, !!request.requestedProvider)}</Text>
       {showEta ? (
         <Text color={colors.muted}>
           About <Text variant="bodyStrong">{formatEta(approachMeters!)}</Text> away · {formatDistance(approachMeters!)}
@@ -235,9 +456,17 @@ function Searching({ request }: { request: ServiceRequestDTO }) {
       <Row gap={space.md}>
         <ActivityIndicator color={colors.brand} />
         <Text color={colors.inkSoft} style={{ flex: 1 }}>
-          We’re asking verified {kind} providers closest to you. Most requests are picked up within two minutes.
+          {request.requestedProvider
+            ? `Waiting for ${request.requestedProvider.businessName} to accept your order.`
+            : `We’re asking verified ${kind} providers closest to you. Most requests are picked up within two minutes.`}
         </Text>
       </Row>
+      {request.customerFee ? (
+        <Text variant="caption" color={colors.muted}>
+          You will be asked to approve the {formatMoney(request.customerFee.amount, request.currency)} service fee when
+          a mechanic accepts. Nothing is charged if nobody does.
+        </Text>
+      ) : null}
       <CancelButton id={request.id} />
     </Card>
   );
@@ -292,13 +521,24 @@ function Completed({ request }: { request: ServiceRequestDTO }) {
   const [score, setScore] = useState(0);
   const [comment, setComment] = useState('');
   const amount = request.finalAmount ?? request.quote?.amount;
+  const inApp = request.bill?.method === 'mobile_money';
 
   return (
     <Card style={{ gap: space.lg }}>
       {amount ? (
         <Row justify="space-between">
-          <Text color={colors.muted}>Amount due to provider</Text>
+          <Text color={colors.muted}>{inApp ? 'Paid in the app' : 'Paid in cash'}</Text>
           <Text variant="heading">{formatMoney(amount, request.currency)}</Text>
+        </Row>
+      ) : null}
+      {request.customerFee?.payment?.status === 'successful' ? (
+        <Row justify="space-between">
+          <Text variant="caption" color={colors.muted}>
+            Okoa service fee
+          </Text>
+          <Text variant="caption" color={colors.inkSoft}>
+            {formatMoney(request.customerFee.amount, request.currency)}
+          </Text>
         </Row>
       ) : null}
       <Divider />
@@ -341,19 +581,39 @@ function Completed({ request }: { request: ServiceRequestDTO }) {
 
 function Ended({ request }: { request: ServiceRequestDTO }) {
   const expired = request.status === 'expired';
+  const station = expired ? request.requestedProvider : null;
   const directoryType =
     request.service === 'tow' ? 'tow_operator' : request.service === 'fuel' ? 'fuel_station' : 'mechanic';
+  const fee = request.customerFee?.payment;
+  const refunded = fee && (fee.status === 'refunded' || fee.status === 'refund_due');
   return (
     <View style={{ gap: space.md }}>
       <Notice
         tone={expired ? 'warning' : 'neutral'}
-        title={expired ? 'Nobody nearby could take this request' : 'This request was cancelled'}
+        title={
+          station
+            ? `${station.businessName} could not take your order`
+            : expired
+              ? 'Nobody nearby could take this request'
+              : 'This request was cancelled'
+        }
         body={
-          expired ? 'You can try again, or call one of the trusted businesses near you directly.' : request.cancelReason
+          station
+            ? 'Choose another station nearby. Nothing has been charged.'
+            : expired
+              ? 'You can try again, or call one of the trusted businesses near you directly.'
+              : request.cancelReason
         }
       />
+      {refunded ? (
+        <Notice
+          tone="info"
+          title={`Your ${formatMoney(fee.amount, fee.currency)} service fee ${fee.status === 'refunded' ? 'was refunded' : 'is being refunded'}`}
+          body={fee.status === 'refund_due' ? 'It goes back to the number you paid from, usually within a day.' : null}
+        />
+      ) : null}
       <Button
-        title="Try again"
+        title={station ? 'Choose another station' : 'Try again'}
         onPress={() => router.replace({ pathname: '/request/new', params: { service: request.service } })}
       />
       <Button
@@ -459,4 +719,10 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.xl,
   },
   photo: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.canvas },
+  feeRow: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+  },
 });

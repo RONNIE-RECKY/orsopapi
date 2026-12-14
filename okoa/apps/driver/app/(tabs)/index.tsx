@@ -16,7 +16,13 @@ import {
   useCurrentLocation,
   useSocketEvent,
 } from '@okoa/mobile';
-import { PROVIDER_TYPE_CONFIG, SERVICE_KIND_CONFIG, type ProviderType, type ServiceKind } from '@okoa/shared';
+import {
+  PROVIDER_TYPE_CONFIG,
+  SERVICE_KIND_CONFIG,
+  type IssueType,
+  type ProviderType,
+  type ServiceKind,
+} from '@okoa/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -24,15 +30,37 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keys, useActiveRequest, usePlaces } from '@/api';
 import { RequestCard } from '@/components/RequestCard';
 
-const HELP_NOW: ServiceKind[] = ['mechanic', 'tow', 'fuel'];
+interface HelpOption {
+  service: ServiceKind;
+  issue?: IssueType;
+  label: string;
+  tagline: string;
+  icon: string;
+}
+
+const HELP_NOW: HelpOption[] = [
+  { service: 'mechanic', ...SERVICE_KIND_CONFIG.mechanic },
+  { service: 'tow', ...SERVICE_KIND_CONFIG.tow },
+  { service: 'fuel', ...SERVICE_KIND_CONFIG.fuel },
+  {
+    service: 'mechanic',
+    issue: 'electrical',
+    label: 'Auto electrician',
+    tagline: 'Battery, wiring, lights and starting faults',
+    icon: 'car-battery',
+  },
+];
+
 const DIRECTORY: { type: ProviderType; label: string }[] = [
   { type: 'mechanic', label: 'Garages' },
   { type: 'fuel_station', label: 'Fuel' },
-  { type: 'spare_parts', label: 'Spare parts' },
+  { type: 'car_wash', label: 'Car wash' },
+  { type: 'spare_parts', label: 'Parts' },
   { type: 'tyre_service', label: 'Tyres' },
   { type: 'auto_electrician', label: 'Electrical' },
   { type: 'tow_operator', label: 'Towing' },
 ];
+const DIRECTORY_COLUMNS = 4;
 
 export default function Home() {
   const insets = useSafeAreaInsets();
@@ -79,12 +107,20 @@ export default function Home() {
         <View>
           <SectionTitle>Get help now</SectionTitle>
           <View style={{ gap: space.sm }}>
-            {HELP_NOW.map((service) => (
+            {HELP_NOW.map((option, i) => (
               <ServiceTile
-                key={service}
-                service={service}
+                key={option.label}
+                option={option}
+                primary={i === 0}
                 disabled={!!active.data}
-                onPress={() => router.push({ pathname: '/request/new', params: { service } })}
+                onPress={() =>
+                  router.push({
+                    pathname: '/request/new',
+                    params: option.issue
+                      ? { service: option.service, issue: option.issue }
+                      : { service: option.service },
+                  })
+                }
               />
             ))}
           </View>
@@ -92,17 +128,26 @@ export default function Home() {
 
         <View>
           <SectionTitle>Trusted places near you</SectionTitle>
-          <View style={styles.grid}>
-            {DIRECTORY.map((d) => (
-              <Pressable
-                key={d.type}
-                style={({ pressed }) => [styles.gridItem, pressed && { backgroundColor: colors.canvas }]}
-                onPress={() => router.push(`/places/${d.type}`)}
-                accessibilityRole="button"
-              >
-                <ServiceIcon name={PROVIDER_TYPE_CONFIG[d.type].icon} size={24} color={colors.ink} />
-                <Text variant="label">{d.label}</Text>
-              </Pressable>
+          <View style={{ gap: space.sm }}>
+            {chunk(DIRECTORY, DIRECTORY_COLUMNS).map((row) => (
+              <View key={row[0]!.type} style={styles.gridRow}>
+                {row.map((d) => (
+                  <Pressable
+                    key={d.type}
+                    style={({ pressed }) => [styles.gridItem, pressed && { backgroundColor: colors.canvas }]}
+                    onPress={() => router.push(`/places/${d.type}`)}
+                    accessibilityRole="button"
+                  >
+                    <ServiceIcon name={PROVIDER_TYPE_CONFIG[d.type].icon} size={24} color={colors.ink} />
+                    <Text variant="label" numberOfLines={1}>
+                      {d.label}
+                    </Text>
+                  </Pressable>
+                ))}
+                {Array.from({ length: DIRECTORY_COLUMNS - row.length }, (_, i) => (
+                  <View key={`gap-${i}`} style={{ flex: 1 }} />
+                ))}
+              </View>
             ))}
           </View>
         </View>
@@ -165,17 +210,23 @@ export default function Home() {
   );
 }
 
+function chunk<T>(list: T[], size: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < list.length; i += size) rows.push(list.slice(i, i + size));
+  return rows;
+}
+
 function ServiceTile({
-  service,
+  option: cfg,
+  primary,
   onPress,
   disabled,
 }: {
-  service: ServiceKind;
+  option: HelpOption;
+  primary: boolean;
   onPress: () => void;
   disabled?: boolean;
 }) {
-  const cfg = SERVICE_KIND_CONFIG[service];
-  const primary = service === 'mechanic';
   return (
     <Pressable
       onPress={onPress}
@@ -264,10 +315,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  gridRow: { flexDirection: 'row', gap: space.sm },
   gridItem: {
-    width: '31.8%',
-    flexGrow: 1,
+    flex: 1,
     alignItems: 'center',
     gap: space.xs,
     paddingVertical: space.lg,

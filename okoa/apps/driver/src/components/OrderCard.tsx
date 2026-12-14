@@ -11,6 +11,7 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 
 export const ORDER_TONE: Record<OrderStatus, Tone> = {
+  awaiting_payment: 'warning',
   placed: 'warning',
   accepted: 'info',
   ready: 'brand',

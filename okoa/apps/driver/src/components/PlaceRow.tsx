@@ -1,12 +1,17 @@
 import { callNumber, colors, Icon, openDirections, Row, space, Stars, Text, VerifiedBadge } from '@okoa/mobile';
-import { formatDistance, formatEta, formatMoney, type PlaceDTO } from '@okoa/shared';
+import { formatDistance, formatEta, formatMoney, type FuelType, type PlaceDTO } from '@okoa/shared';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 export function PlaceRow({ place }: { place: PlaceDTO }) {
   const prices = place.fuelPrices
     ? Object.entries(place.fuelPrices)
-        .map(([fuel, price]) => `${fuel[0]!.toUpperCase()}${fuel.slice(1)} ${formatMoney(price!)}`)
+        .map(([fuel, price]) => {
+          const name = `${fuel[0]!.toUpperCase()}${fuel.slice(1)}`;
+          return place.fuelOutOfStock.includes(fuel as FuelType)
+            ? `${name} out of stock`
+            : `${name} ${formatMoney(price!)}`;
+        })
         .join('  ·  ')
     : null;
 

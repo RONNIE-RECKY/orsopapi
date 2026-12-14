@@ -54,7 +54,10 @@ export function RequestCard({ request, highlight }: { request: ServiceRequestDTO
             {subtitle}
           </Text>
           <Row justify="space-between" style={{ marginTop: 4 }}>
-            <Pill label={customerStatusLabel(request.status, request.service)} tone={STATUS_TONE[request.status]} />
+            <Pill
+              label={customerStatusLabel(request.status, request.service, !!request.requestedProvider)}
+              tone={STATUS_TONE[request.status]}
+            />
             {active ? <Icon name="chevron-forward" size={18} color={colors.subtle} /> : null}
           </Row>
         </View>

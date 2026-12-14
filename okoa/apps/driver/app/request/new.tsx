@@ -8,6 +8,7 @@ import {
   IconBadge,
   Map,
   Notice,
+  PriceLines,
   radius,
   Row,
   Screen,
@@ -20,28 +21,32 @@ import {
 } from '@okoa/mobile';
 import {
   defaultJobFor,
+  formatDistance,
+  formatMoney,
   formatPriceRange,
   ISSUE_LABEL,
   ISSUE_TYPES,
   JOB_TYPE_CONFIG,
   jobOptionsFor,
+  ROAD_DISTANCE_FACTOR,
   SERVICE_KIND_CONFIG,
   VEHICLE_CLASS_LABEL,
   VEHICLE_CLASSES,
   type CreateRequestInput,
+  type EstimateDTO,
   type EstimateRequestInput,
+  type FuelStationOptionDTO,
   type FuelType,
   type IssueType,
   type JobType,
   type LatLng,
-  type PriceGuide,
   type ServiceKind,
   type VehicleClass,
 } from '@okoa/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { useCreateRequest, usePlaces, usePriceGuide, useVehicles } from '@/api';
+import { useCreateRequest, useFuelStations, usePlaces, usePriceGuide, useVehicles } from '@/api';
 
 interface Destination {
   key: string;
@@ -50,29 +55,43 @@ interface Destination {
 }
 
 export default function NewRequest() {
-  const params = useLocalSearchParams<{ service?: string }>();
+  const params = useLocalSearchParams<{ service?: string; issue?: string }>();
   const service: ServiceKind = params.service === 'tow' || params.service === 'fuel' ? params.service : 'mechanic';
   const kind = SERVICE_KIND_CONFIG[service];
+  const presetIssue = ISSUE_TYPES.find((i) => i === params.issue) ?? null;
 
   const here = useCurrentLocation();
   const [pickup, setPickup] = useState<LatLng | null>(null);
   const [pickupAddress, setPickupAddress] = useState<string | null>(null);
   const geocodeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [issue, setIssue] = useState<IssueType | null>(null);
-  const [job, setJob] = useState<JobType>(defaultJobFor(service));
+  const [issue, setIssue] = useState<IssueType | null>(presetIssue);
+  const [job, setJob] = useState<JobType>(
+    presetIssue ? jobOptionsFor(service, presetIssue)[0]! : defaultJobFor(service),
+  );
   const [fuelType, setFuelType] = useState<FuelType>('petrol');
   const [litres, setLitres] = useState(10);
   const [vehicleClass, setVehicleClass] = useState<VehicleClass>('car');
   const [destination, setDestination] = useState<Destination | null>(null);
   const [pickingDestination, setPickingDestination] = useState(false);
   const [vehicleId, setVehicleId] = useState<string | null>(null);
+  const [stationId, setStationId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const vehicles = useVehicles();
   const garages = usePlaces('mechanic', service === 'tow' ? pickup : null);
+  const stations = useFuelStations(service === 'fuel' ? pickup : null, fuelType, litres);
   const create = useCreateRequest();
+  const station = stations.data?.find((s) => s.provider.id === stationId && s.available) ?? null;
+
+  // Keep a station chosen: the nearest that can deliver, unless the driver picked one that still can.
+  useEffect(() => {
+    const list = stations.data;
+    if (!list) return;
+    if (stationId && list.some((s) => s.provider.id === stationId && s.available)) return;
+    setStationId(list.find((s) => s.available)?.provider.id ?? null);
+  }, [stations.data, stationId]);
 
   useEffect(() => {
     if (here.location && !pickup) setPickup(here.location);
@@ -104,11 +123,15 @@ export default function NewRequest() {
     if (!pickup) return null;
     if (service === 'mechanic') return issue ? { service, issue, job, pickup } : null;
     if (service === 'tow') return destination ? { service, issue, pickup, dropoff: destination.location } : null;
-    return { service, pickup, fuel: { fuelType, litres } };
-  }, [service, issue, job, pickup, destination, fuelType, litres]);
+    return null;
+  }, [service, issue, job, pickup, destination]);
   const guide = usePriceGuide(guideInput);
 
-  const ready = !!pickup && (service !== 'mechanic' || !!issue) && (service !== 'tow' || !!destination);
+  const ready =
+    !!pickup &&
+    (service !== 'mechanic' || !!issue) &&
+    (service !== 'tow' || !!destination) &&
+    (service !== 'fuel' || !!station);
 
   async function submit() {
     if (!pickup) return;
@@ -137,7 +160,7 @@ export default function NewRequest() {
         vehicle: base.vehicle ? { ...base.vehicle, vehicleClass } : null,
       };
     } else if (service === 'fuel') {
-      input = { ...base, service, fuel: { fuelType, litres } };
+      input = { ...base, service, fuel: { fuelType, litres }, providerId: station!.provider.id };
     } else {
       input = { ...base, service, issue: issue!, job };
     }
@@ -156,8 +179,15 @@ export default function NewRequest() {
         footer={
           <>
             {guideInput ? <PriceSummary guide={guide.data} loading={guide.isFetching && !guide.data} /> : null}
+            {service === 'fuel' && station ? <StationTotal station={station} /> : null}
             <Button
-              title={`Request ${kind.label.toLowerCase()}`}
+              title={
+                service === 'fuel'
+                  ? station
+                    ? `Order from ${station.provider.businessName}`
+                    : 'Choose a station'
+                  : `Request ${kind.label.toLowerCase()}`
+              }
               onPress={submit}
               loading={create.isPending}
               disabled={!ready}
@@ -287,6 +317,16 @@ export default function NewRequest() {
                 Enough to reach the nearest station. Delivered in a sealed jerrycan.
               </Text>
             </View>
+            <View>
+              <SectionTitle>Choose a station</SectionTitle>
+              <StationList
+                stations={stations.data}
+                loading={stations.isLoading}
+                selected={station?.provider.id ?? null}
+                onSelect={setStationId}
+                fuelType={fuelType}
+              />
+            </View>
           </>
         ) : null}
 
@@ -360,8 +400,116 @@ function JobOption({ job, selected, onPress }: { job: JobType; selected: boolean
   );
 }
 
+function StationList({
+  stations,
+  loading,
+  selected,
+  onSelect,
+  fuelType,
+}: {
+  stations: FuelStationOptionDTO[] | undefined;
+  loading: boolean;
+  selected: string | null;
+  onSelect: (id: string) => void;
+  fuelType: FuelType;
+}) {
+  if (!stations) {
+    return loading ? <ActivityIndicator color={colors.brand} style={{ alignSelf: 'flex-start' }} /> : null;
+  }
+  const open = stations.filter((s) => s.available);
+  return (
+    <View style={{ gap: space.sm }}>
+      {open.length === 0 ? (
+        <Notice
+          tone="warning"
+          title="No station can deliver to you right now"
+          body={`Stations must be online and have ${fuelType} in stock. Try again in a few minutes, or find a station near you.`}
+        />
+      ) : null}
+      {stations.slice(0, 8).map((s) => (
+        <StationOption
+          key={s.provider.id}
+          station={s}
+          selected={selected === s.provider.id}
+          onPress={() => onSelect(s.provider.id)}
+        />
+      ))}
+      {open.length === 0 ? (
+        <Button
+          title="Fuel stations near you"
+          variant="secondary"
+          size="md"
+          onPress={() => router.push('/places/fuel_station')}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function StationOption({
+  station,
+  selected,
+  onPress,
+}: {
+  station: FuelStationOptionDTO;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const { provider, quote, available } = station;
+  const facts = [
+    formatDistance(station.distanceM * ROAD_DISTANCE_FACTOR),
+    station.pricePerLitre ? `${formatMoney(station.pricePerLitre)} a litre` : null,
+  ].filter(Boolean);
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!available}
+      accessibilityRole="radio"
+      accessibilityState={{ selected, disabled: !available }}
+      style={[styles.option, selected && styles.optionSelected, !available && { opacity: 0.6 }]}
+    >
+      <IconBadge
+        glyph="gas-station"
+        size={40}
+        color={selected ? colors.brand : colors.inkSoft}
+        background={selected ? colors.brandSoft : colors.canvas}
+      />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Row justify="space-between" gap={space.sm}>
+          <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
+            {provider.businessName}
+          </Text>
+          {quote && available ? <Text variant="bodyStrong">{formatMoney(quote.amount, quote.currency)}</Text> : null}
+        </Row>
+        <Text variant="caption" color={colors.muted} numberOfLines={1}>
+          {facts.join(' · ')}
+        </Text>
+        <Row gap={space.xs}>
+          <View style={[styles.dot, { backgroundColor: station.isOnline ? colors.success : colors.subtle }]} />
+          <Text variant="caption" color={available ? colors.success : colors.warning} numberOfLines={1}>
+            {available ? 'Open for deliveries' : station.unavailableReason}
+          </Text>
+        </Row>
+      </View>
+    </Pressable>
+  );
+}
+
+/** What the chosen station charges, line by line. */
+function StationTotal({ station }: { station: FuelStationOptionDTO }) {
+  const quote = station.quote!;
+  return (
+    <View style={{ gap: space.xs }}>
+      <PriceLines lines={quote.lines} currency={quote.currency} total={quote.amount} />
+      <Text variant="caption" color={colors.subtle}>
+        The station’s pump price plus delivery by distance. Pay in the app or in cash when it arrives.
+      </Text>
+    </View>
+  );
+}
+
 /** The price line above the request button: a fixed price, or the call-out for a repair. */
-function PriceSummary({ guide, loading }: { guide: PriceGuide | undefined; loading: boolean }) {
+function PriceSummary({ guide, loading }: { guide: EstimateDTO | undefined; loading: boolean }) {
   if (!guide) {
     return loading ? <ActivityIndicator color={colors.brand} style={{ alignSelf: 'flex-start' }} /> : null;
   }
@@ -371,8 +519,10 @@ function PriceSummary({ guide, loading }: { guide: PriceGuide | undefined; loadi
       ? 'from 1 provider nearby'
       : `from ${guide.sampleSize} providers nearby`
     : 'typical market price';
+  const fee = guide.customerFee ? formatMoney(guide.customerFee, guide.currency) : null;
   return (
     <View style={{ gap: 2 }}>
+      <Nearby nearby={guide.nearby} />
       <Row justify="space-between" gap={space.md}>
         <Text variant="caption" color={colors.muted} style={{ flex: 1 }}>
           {fixed ? `Fixed price, ${source}` : `Call-out fee, ${source}`}
@@ -381,10 +531,34 @@ function PriceSummary({ guide, loading }: { guide: PriceGuide | undefined; loadi
       </Row>
       <Text variant="caption" color={colors.subtle}>
         {fixed
-          ? 'You see the exact price when a provider accepts. Pay them directly; no booking fee.'
-          : 'The repair is priced after diagnosis and agreed with you before work starts. Pay the mechanic directly.'}
+          ? 'You see the exact price when a provider accepts. Pay in the app or in cash when the job is done.'
+          : `The mechanic diagnoses the fault and agrees the price with you, then bills you in the app.${
+              fee ? ` Okoa service fee ${fee}, charged when a mechanic accepts and refunded if nobody does.` : ''
+            }`}
       </Text>
     </View>
+  );
+}
+
+function Nearby({ nearby }: { nearby: EstimateDTO['nearby'] }) {
+  if (!nearby.online) {
+    return (
+      <Row gap={space.xs}>
+        <View style={[styles.dot, { backgroundColor: colors.warning }]} />
+        <Text variant="caption" color={colors.warning}>
+          Nobody is online near you right now. We keep asking for a few minutes.
+        </Text>
+      </Row>
+    );
+  }
+  return (
+    <Row gap={space.xs}>
+      <View style={[styles.dot, { backgroundColor: colors.success }]} />
+      <Text variant="caption" color={colors.success}>
+        {nearby.online} online near you
+        {nearby.nearestM !== null ? ` · nearest ${formatDistance(nearby.nearestM * ROAD_DISTANCE_FACTOR)}` : ''}
+      </Text>
+    </Row>
   );
 }
 
@@ -402,4 +576,5 @@ const styles = StyleSheet.create({
   optionSelected: { borderColor: colors.brand },
   map: { height: 200, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  dot: { width: 8, height: 8, borderRadius: 4 },
 });

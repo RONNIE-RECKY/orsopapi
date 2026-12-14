@@ -1,4 +1,5 @@
 import {
+  ApiError,
   Button,
   callNumber,
   Card,
@@ -34,11 +35,12 @@ import {
   MAX_ORDER_QUANTITY,
   type Fulfilment,
   type LatLng,
+  type SettlementMethod,
   type ShopItemDTO,
 } from '@okoa/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Switch, View } from 'react-native';
 import { usePlaceOrder, useShopItem, useVehicles } from '@/api';
 import { itemDetails } from '@/components/ShopItemCard';
 
@@ -67,6 +69,8 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
   const vehicles = useVehicles();
   const order = usePlaceOrder();
   const [quantity, setQuantity] = useState(1);
+  const [fitting, setFitting] = useState(false);
+  const [payment, setPayment] = useState<SettlementMethod>('mobile_money');
   const [fulfilment, setFulfilment] = useState<Fulfilment>('pickup');
   const [delivery, setDelivery] = useState<LatLng | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState<string | null>(null);
@@ -92,7 +96,10 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
 
   const delivering = fulfilment === 'delivery';
   const deliveryFee = delivering ? (shop.deliveryFee ?? 0) : 0;
+  const canFit = isPart && item.fittingPrice !== null;
+  const fittingTotal = canFit && fitting ? item.fittingPrice! * quantity : 0;
   const subtotal = item.price * quantity;
+  const total = subtotal + fittingTotal + deliveryFee;
   const tooFar =
     delivering && delivery ? distanceMeters(shop.location, delivery) > shop.deliveryRadiusKm * 1000 : false;
   const ready = item.inStock && (!delivering || (!!delivery && !tooFar));
@@ -102,8 +109,9 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
     const vehicle = vehicles.data?.find((v) => v.id === vehicleId);
     try {
       const placed = await order.mutateAsync({
-        lines: [{ itemId: item.id, quantity }],
+        lines: [{ itemId: item.id, quantity, fitting: canFit && fitting }],
         fulfilment,
+        payment,
         delivery: delivering && delivery ? { location: delivery, address: deliveryAddress } : null,
         vehicle: vehicle
           ? {
@@ -118,6 +126,7 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
       });
       router.replace(`/order/${placed.id}`);
     } catch (err) {
+      if (ApiError.isCode(err, 'payments_unavailable')) setPayment('cash');
       setError(errorMessage(err));
     }
   }
@@ -127,7 +136,11 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
       padded={false}
       footer={
         <Button
-          title={item.inStock ? `Order · ${formatMoney(subtotal + deliveryFee, item.currency)}` : 'Out of stock'}
+          title={
+            item.inStock
+              ? `${payment === 'mobile_money' ? 'Pay' : 'Order'} · ${formatMoney(total, item.currency)}`
+              : 'Out of stock'
+          }
           onPress={submit}
           loading={order.isPending}
           disabled={!ready}
@@ -151,6 +164,11 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
             <Text variant="title" color={colors.brand}>
               {formatMoney(item.price, item.currency)}
             </Text>
+            {canFit ? (
+              <Text variant="caption" color={colors.muted}>
+                Fitting {formatMoney(item.fittingPrice!, item.currency)}
+              </Text>
+            ) : null}
             {!item.inStock ? (
               <Pill label="Out of stock" tone="warning" />
             ) : isPart && item.stock !== null && item.stock <= 3 ? (
@@ -174,6 +192,30 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
                 <SectionTitle>Quantity</SectionTitle>
                 <Stepper value={quantity} onChange={setQuantity} min={1} max={maxQuantity} />
               </View>
+            ) : null}
+
+            {canFit ? (
+              <Card>
+                <Row justify="space-between" gap={space.lg}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text variant="bodyStrong">Fit it for me</Text>
+                    <Text variant="caption" color={colors.muted}>
+                      {formatMoney(item.fittingPrice!, item.currency)}
+                      {quantity > 1 ? ' each' : ''}.{' '}
+                      {delivering
+                        ? `${shop.businessName} fits it where you have it delivered.`
+                        : `${shop.businessName} fits it when you come in.`}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={fitting}
+                    onValueChange={setFitting}
+                    trackColor={{ true: colors.brand, false: colors.lineStrong }}
+                    thumbColor="#fff"
+                    accessibilityLabel="Fit it for me"
+                  />
+                </Row>
+              </Card>
             ) : null}
 
             <View style={{ gap: space.sm }}>
@@ -242,18 +284,35 @@ function ItemView({ item, here }: { item: ShopItemDTO; here: LatLng | null }) {
               maxLength={500}
             />
 
+            <View style={{ gap: space.sm }}>
+              <SectionTitle>Payment</SectionTitle>
+              <Segmented<SettlementMethod>
+                value={payment}
+                onChange={setPayment}
+                options={[
+                  { value: 'mobile_money', label: 'Mobile money now' },
+                  { value: 'cash', label: delivering ? 'Cash on delivery' : 'Cash at the shop' },
+                ]}
+              />
+            </View>
+
             <Card style={{ gap: space.md }}>
               <PriceLines
                 currency={item.currency}
                 lines={[
                   { label: quantity > 1 ? `${item.name} × ${quantity}` : item.name, amount: subtotal },
+                  ...(fittingTotal ? [{ label: 'Fitting', amount: fittingTotal }] : []),
                   ...(delivering ? [{ label: 'Delivery', amount: deliveryFee }] : []),
                 ]}
-                total={subtotal + deliveryFee}
+                total={total}
               />
               <Text variant="caption" color={colors.muted}>
-                The shop confirms your order first. Pay them directly when you{' '}
-                {delivering ? 'receive it' : isPart ? 'collect it' : 'are served'}. Okoa charges you no fees.
+                {payment === 'mobile_money'
+                  ? 'Approve the payment on your phone and the order goes to the shop. If they can’t fill it, you are refunded.'
+                  : `The shop confirms your order first. Pay them in cash when you ${
+                      delivering ? 'receive it' : isPart ? 'collect it' : 'are served'
+                    }.`}{' '}
+                Okoa adds no fees for you.
               </Text>
             </Card>
           </>
