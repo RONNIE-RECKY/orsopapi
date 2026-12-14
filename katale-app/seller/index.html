@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3524">
+<title>Katale Seller</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+.top{background:#0e3524;color:#fff;margin:-64px -16px 0;padding:76px 16px 22px;border-radius:0 0 28px 28px}
+.app.dark .bar{background:#0e3524;color:#fff}
+.app.dark .bar .icon-btn{background:rgba(255,255,255,.12);color:#fff;box-shadow:none}
+.brandmark{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px;flex:1}
+.brandmark i{font-style:normal;background:var(--yellow);color:#1b1a10;font-size:11px;padding:2px 7px;border-radius:6px}
+.openrow{display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.08);border-radius:18px;padding:12px 14px;margin-top:16px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:-1px}
+.kpi{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:14px;display:grid;gap:2px}
+.kpi b{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.kpi.hot b{color:var(--redT)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--soft);border-radius:14px;padding:4px;gap:4px;margin-bottom:14px}
+.seg button{min-height:42px;border-radius:11px;font-weight:700;font-size:14px;color:var(--mute);transition:background .2s,color .2s}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:var(--sh)}
+.ord{display:grid;gap:10px}
+.ord .new{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px;animation:pulse 1.6s infinite;--ok:var(--red)}
+.pick{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px;border-radius:14px;background:var(--soft);text-align:left;width:100%;transition:background .2s}
+.pick .ph{width:44px;height:44px;border-radius:10px}
+.pick .tick{width:30px;height:30px;border-radius:9px;box-shadow:inset 0 0 0 2px var(--line);display:grid;place-items:center;color:transparent;transition:all .25s var(--spring)}
+.pick[aria-checked=true]{background:light-dark(#e3f5ea,#14321f)}
+.pick[aria-checked=true] .tick{background:var(--ok);box-shadow:none;color:#fff;transform:scale(1.05)}
+.pick .tick svg{width:18px;height:18px;stroke-width:3}
+.kg{font-size:18px;font-weight:800}
+.srow{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);width:100%;text-align:left}
+.srow .ph{width:56px;height:56px}
+.srow.off{opacity:.55}
+.pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pgrid button{display:grid;gap:4px;font-size:12.5px;font-weight:600;text-align:center;line-height:1.2}
+.pgrid .ph{aspect-ratio:1;border-radius:14px;box-shadow:0 0 0 2px transparent;transition:box-shadow .2s}
+.pgrid button[aria-pressed=true] .ph{box-shadow:0 0 0 3px var(--brand2)}
+.login{min-height:100%;display:flex;flex-direction:column;background:#0e3524;color:#fff;padding:max(40px,env(safe-area-inset-top)) 22px 28px;gap:16px}
+.login .mark{width:64px;height:64px;border-radius:20px;background:var(--yellow);color:#0e3524;display:grid;place-items:center}
+.login .mark svg{width:36px;height:36px}
+.login p{color:#cfe3d6}
+.login select,.login input{background:#fff;color:#122018}
+</style>
+</head>
+<body class="phone">
+<div class="app" id="app">
+  <header class="bar" id="bar"></header>
+  <main class="screen" id="view"><p class="mute" style="padding:40px 0;text-align:center">Loading Katale Seller…</p></main>
+  <nav class="tabbar" id="tabs" aria-label="Main"></nav>
+</div>
+<script src="../img/manifest.js"></script>
+<script src="../shared/icons.js"></script>
+<script src="../shared/core.js"></script>
+<script>
+{
+const {esc,ugx,$}=K;
+K.load();
+const ME=K.pref('seller',{vid:null,seg:'new',momo:''});
+const saveMe=()=>K.savePref('seller',ME);
+const V=()=>K.vend(ME.vid);
+const mineOf=o=>o.items.filter(x=>x.vid===ME.vid);
+const myOrders=()=>K.S.orders.filter(o=>o.items.some(x=>x.vid===ME.vid));
+const segOf=o=>o.status==='cancelled'?'done':o.status==='delivered'||o.packed[ME.vid]?'done':o.acc?.[ME.vid]?'packing':'new';
+const today=ts=>new Date(ts).toDateString()===new Date().toDateString();
+
+let stack=[{s:'today',p:{}}];
+const go=(s,p={})=>{stack.push({s,p});draw(1)};
+const back=()=>{if(stack.length>1){stack.pop();draw(-1)}};
+const tab=s=>{stack=[{s,p:{}}];draw(0)};
+const TABS=[['today','Today','home'],['orders','Orders','orders'],['stock','My stock','box'],['account','Account','user']];
+const backBtn=`<button class="icon-btn" data-back aria-label="Back">${KI.back}</button>`;
+function draw(dir=0){
+  if(!V())return login();
+  const cur=stack[stack.length-1],r=SC[cur.s](cur.p);
+  $('#bar').innerHTML=r.bar??`${stack.length>1?backBtn:''}<span class="t">${esc(r.title||'')}</span>`;
+  $('#app').className='app '+(r.cls||'');$('#tabs').hidden=!!r.noTabs;
+  const nNew=myOrders().filter(o=>segOf(o)==='new').length;
+  $('#tabs').innerHTML=TABS.map(([id,n,ic])=>`<button data-tab="${id}" aria-current="${stack[0].s===id}">${KI[ic]}${n}${id==='orders'&&nNew?`<span class="dot">${nNew}</span>`:''}</button>`).join('');
+  K.swap($('#view'),r.html,dir);window.scrollTo({top:0});saveMe();
+}
+function login(){
+  $('#bar').innerHTML='';$('#tabs').hidden=true;$('#app').className='app';
+  K.swap($('#view'),`<div class="login" style="margin:-64px -16px -110px"><div class="mark">${KI.store}</div><h1>Katale Seller</h1><p>Sell your market produce to buyers across Kampala. Get orders on your phone, pack them, and a rider collects them from your stall.</p>
+  <label class="field" style="color:#cfe3d6">Phone number<input id="l-phone" type="tel" placeholder="07XX XXX XXX" autocomplete="tel"></label>
+  <label class="field" style="color:#cfe3d6">Your stall (demo: choose any)<select id="l-vid">${K.MK.map(m=>`<optgroup label="${esc(m.n)}">${K.S.vendors.filter(v=>v.mk===m.id).map(v=>`<option value="${v.id}">${esc(v.n)} · ${esc(v.stall)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+  <button class="btn y full" data-login>Sign in</button><p class="sm">New to Katale? Ask a Katale market agent to register your stall. New stalls are checked before they can sell.</p></div>`,0);
+}
+
+const SC={};
+SC.today=()=>{const v=V(),os=myOrders(),nNew=os.filter(o=>segOf(o)==='new').length,nPack=os.filter(o=>segOf(o)==='packing').length;
+  const sales=os.filter(o=>o.status!=='cancelled'&&today(o.ts)).flatMap(mineOf).reduce((a,x)=>a+x.price*x.qty,0);
+  const kg=os.filter(o=>o.status!=='cancelled'&&today(o.ts)).flatMap(mineOf).filter(x=>K.isKg(K.prod(x.pid))).reduce((a,x)=>a+x.qty,0);
+  const out=v.items.filter(i=>!i.stock).length;
+  return {cls:'dark',bar:`<span class="brandmark">Katale <i>SELLER</i></span><button class="icon-btn" data-tab="orders" aria-label="Orders">${KI.bell}${nNew?`<span class="dot" style="top:-4px;left:auto;right:-4px">${nNew}</span>`:''}</button>`,
+  html:`<div class="top"><p style="color:#cfe3d6" class="b">${esc(K.MKM[v.mk].n)} · stall ${esc(v.stall)}</p><h1 style="font-size:28px;margin-top:4px">${esc(v.n)}</h1>
+  <div class="openrow"><span><b>${v.open!==false?'Open for orders':'Closed'}</b><br><span class="sm" style="color:#cfe3d6">${v.open!==false?'Buyers can order from your stall':'Buyers cannot see your stall'}</span></span><button class="toggle" data-open aria-pressed="${v.open!==false}" aria-label="Stall open"></button></div></div>
+  <div class="kpis rise" style="margin-top:16px"><button class="kpi ${nNew?'hot':''}" data-gseg="new" style="text-align:left"><span class="sm mute">New orders</span><b>${nNew}</b></button><button class="kpi" data-gseg="packing" style="text-align:left"><span class="sm mute">Packing</span><b>${nPack}</b></button>
+  <div class="kpi"><span class="sm mute">Sales today</span><b>${ugx(sales).replace('UGX ','')}</b><span class="sm mute">UGX</span></div><div class="kpi"><span class="sm mute">Weighed today</span><b>${kg%1?kg.toFixed(1):kg} kg</b><span class="sm mute">${out} item${out===1?'':'s'} sold out</span></div></div>
+  ${nNew?`<div class="sec"><h2>Waiting for you</h2><a data-gseg="new">See all</a></div><div class="stack-y">${os.filter(o=>segOf(o)==='new').slice(0,2).map(ocard).join('')}</div>`:`<div class="card" style="margin-top:16px;display:flex;gap:12px;align-items:center"><span class="icon-btn" style="background:var(--soft);box-shadow:none">${KI.check}</span><span><b>You're all caught up</b><br><span class="sm mute">New orders will appear here and ring your phone.</span></span></div>`}
+  <div class="sec"><h2>Quick prices</h2><a data-tab="stock">All stock</a></div>
+  <div class="stack-y">${v.items.slice(0,4).map((i,ix)=>srow(i,ix)).join('')}</div>`};
+};
+const ocard=o=>{const xs=mineOf(o),sub=xs.reduce((a,x)=>a+x.price*x.qty,0),sg=segOf(o);
+  return `<div class="card ord"><div class="row sb"><b>${sg==='new'?'<span class="new"></span>':''}${esc(o.id)}</b><span class="sm mute">${K.ago(o.ts)}</span></div>
+  <div class="stack-y" style="gap:6px">${xs.map(x=>{const p=K.prod(x.pid);return `<div class="row">${K.photo(p,'','width:40px;height:40px;border-radius:10px;flex:none')}<span class="grow"><span class="kg">${esc(K.qtyLabel(p,x.qty))}</span> ${esc(p.n)}</span><b>${ugx(x.price*x.qty)}</b></div>`}).join('')}</div>
+  <div class="row sb"><span class="sm mute">For ${esc(o.buyer.name)} · ${esc(o.buyer.area)}${o.buyer.when&&o.buyer.when!=='As soon as possible'?' · '+esc(o.buyer.when):''}</span><b>${ugx(sub)}</b></div>
+  ${o.status==='cancelled'?'<span class="tag r">Cancelled by buyer</span>':sg==='new'?`<div class="row"><button class="btn ghost sm" data-decline="${o.id}">Can't fill</button><button class="btn grow" data-accept="${o.id}">Accept and pack</button></div>`
+   :sg==='packing'?`<button class="btn y" data-packo="${o.id}">Continue packing</button>`
+   :`<span class="tag g">${o.status==='delivered'?'Delivered':o.status==='picked'?'Collected by rider':'Packed, rider on the way'}</span>`}</div>`};
+SC.orders=()=>{const os=myOrders().sort((a,b)=>b.ts-a.ts),f=os.filter(o=>segOf(o)===ME.seg),n=s=>os.filter(o=>segOf(o)===s).length;
+  return {title:'Orders',html:`<div class="seg">${[['new','New'],['packing','Packing'],['done','Done']].map(([k,l])=>`<button data-seg="${k}" aria-pressed="${ME.seg===k}">${l}${n(k)&&k!=='done'?' ('+n(k)+')':''}</button>`).join('')}</div>
+  <div class="stack-y rise">${f.map(ocard).join('')||`<div class="empty">${KI.orders}<b>Nothing here</b><span>${ME.seg==='new'?'New orders will appear here.':''}</span></div>`}</div>`}};
+SC.pack=({id})=>{const o=K.order(id),xs=mineOf(o),done=o.ticks?.[ME.vid]||[],all=xs.every((x,i)=>done.includes(i));
+  return {title:'Pack '+o.id,noTabs:true,html:`<p class="mute" style="margin-bottom:12px">Weigh each item on your scale, bag it, then tick it. The rider collects from stall ${esc(V().stall)}.</p>
+  <div class="stack-y">${xs.map((x,i)=>{const p=K.prod(x.pid);return `<button class="pick" role="checkbox" aria-checked="${done.includes(i)}" data-tick="${i}">${K.photo(p)}<span><span class="kg">${esc(K.qtyLabel(p,x.qty))}</span><br><span class="sm">${esc(p.n)}${K.isKg(p)?' · weigh it':''}</span></span><span class="tick">${KI.check}</span></button>`}).join('')}</div>
+  ${o.buyer.note?`<div class="card" style="margin-top:12px"><span class="sm mute">Buyer's note</span><p>${esc(o.buyer.note)}</p></div>`:''}
+  <div style="height:90px"></div><div class="dock">
+  <button class="btn full ${all?'r':''}" data-ready="${o.id}" ${all?'':'disabled'}>${all?'Packed: call a rider':`Tick all ${xs.length} items to finish`}</button></div>`}};
+
+const srow=(i,ix)=>{const p=K.prod(i.pid);return `<button class="srow ${i.stock?'':'off'}" data-edit="${ix}">${K.photo(p)}<span><b>${esc(p.n)}</b><br><span class="sm mute">${i.stock?`${i.avail??'–'} ${K.isKg(p)?'kg':esc(p.unit)} available`:'Sold out'}</span></span><span style="text-align:right"><span class="price">${ugx(i.price)}</span><br><span class="per">${K.unitLabel(p)}</span></span></button>`};
+SC.stock=()=>{const v=V();return {title:'My stock',bar:`<span class="t">My stock</span><button class="btn sm" data-addp>${KI.plus.replace('<svg','<svg width="18" height="18"')} Add item</button>`,
+  html:`<p class="sm mute" style="margin-bottom:6px">Tap an item to change its price or how much you have. Buyers see changes straight away.</p><div class="rise">${v.items.map((i,ix)=>srow(i,ix)).join('')}</div>`}};
+SC.account=()=>{const v=V();return {title:'Account',html:`<div class="card stack-y"><div><span class="sm mute">Stall</span><p class="b">${esc(v.n)}, ${esc(K.MKM[v.mk].n)} stall ${esc(v.stall)}</p></div><div><span class="sm mute">Phone</span><p class="b">${esc(v.phone)}</p></div><div><span class="sm mute">Rating from buyers</span><p class="b">${v.rating} out of 5</p></div></div>
+  <div class="card stack-y" style="margin-top:12px"><h3>Get paid</h3><label class="field">Mobile Money number for payouts<input id="momo" type="tel" value="${esc(ME.momo)}" placeholder="07XX XXX XXX" data-momo></label><p class="sm mute">Money for delivered orders is sent every evening.</p></div>
+  <div class="card" style="margin-top:12px"><h3>Food only</h3><p class="sm mute" style="margin-top:6px">Katale sells vegetables, fruits, matooke, grains, beans, fish, meat, eggs and spices. Clothes, electronics and household goods are not allowed.</p></div>
+  <button class="btn full ghost" style="margin-top:14px" data-logout>Sign out</button>`}};
+
+function editSheet(ix){const i=V().items[ix],p=K.prod(i.pid),step=p.price>=5000?500:100;
+  K.sheet(`<div class="row" style="margin-bottom:14px">${K.photo(p,'','width:64px;height:64px;flex:none')}<div><h2>${esc(p.n)}</h2><span class="sm mute">${esc(K.CATN[p.cat])}</span></div></div>
+  <div class="stack-y"><div class="card row sb"><span><b>Price</b><br><span class="sm mute">${K.unitLabel(p)}</span></span><div class="stepper"><button data-pstep="-${step}" data-ix="${ix}">−</button><output>${ugx(i.price).replace('UGX ','')}</output><button data-pstep="${step}" data-ix="${ix}">+</button></div></div>
+  <div class="card row sb"><span><b>Available</b><br><span class="sm mute">${K.isKg(p)?'kilograms':esc(p.unit)} at your stall</span></span><div class="stepper"><button data-astep="-${K.isKg(p)?5:1}" data-ix="${ix}">−</button><output>${i.avail??0} ${K.isKg(p)?'kg':''}</output><button data-astep="${K.isKg(p)?5:1}" data-ix="${ix}">+</button></div></div>
+  <div class="card row sb"><span><b>In stock</b><br><span class="sm mute">Turn off when you run out</span></span><button class="toggle" data-stock="${ix}" aria-pressed="${i.stock}" aria-label="In stock"></button></div>
+  <div class="row"><button class="btn ghost" data-rm="${ix}">Remove</button><button class="btn grow" data-sheet-close>Done</button></div></div>`)}
+let addSel={cat:'veg',pid:null};
+function addSheet(){const have=new Set(V().items.map(i=>i.pid)),ps=[...K.P,...K.S.extra].filter(p=>p.cat===addSel.cat&&!have.has(p.id));
+  K.sheet(`<h2>Add a food item</h2><p class="sm mute" style="margin:4px 0 12px">Pick from the Katale food list so buyers can find it.</p>
+  <div class="hscroll" style="margin-bottom:12px">${K.CATS.map(([id,n])=>`<button class="chip" data-acat="${id}" aria-pressed="${addSel.cat===id}">${n}</button>`).join('')}</div>
+  <div class="pgrid">${ps.map(p=>`<button data-apid="${p.id}" aria-pressed="${addSel.pid===p.id}">${K.photo(p)}${esc(p.n)}</button>`).join('')||'<p class="mute sm" style="grid-column:1/-1">You already sell everything in this category.</p>'}</div>
+  ${addSel.pid?`<label class="field" style="margin-top:14px">Your price ${esc(K.unitLabel(K.prod(addSel.pid)))} (UGX)<input id="a-price" type="number" inputmode="numeric" min="100" step="100" value="${K.prod(addSel.pid).price}"></label><button class="btn full" style="margin-top:12px" data-addgo>Add ${esc(K.prod(addSel.pid).n)}</button>`:''}`)}
+
+function mut(fn){K.load();fn();K.save()}
+document.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
+  if('back' in d)back();
+  else if(d.tab)tab(d.tab);
+  else if('login' in d){ME.vid=$('#l-vid').value;stack=[{s:'today',p:{}}];draw(0);K.toast('Welcome, '+V().owner)}
+  else if('logout' in d){ME.vid=null;draw(0)}
+  else if('open' in d){mut(()=>{V().open=V().open===false});draw(0)}
+  else if(d.gseg){ME.seg=d.gseg;tab('orders')}
+  else if(d.seg){ME.seg=d.seg;draw(0)}
+  else if(d.accept){mut(()=>{const o=K.order(d.accept);(o.acc??={})[ME.vid]=true;if(o.status==='placed')K.setStatus(o,'packing')});go('pack',{id:d.accept})}
+  else if(d.decline){K.toast('In the full app you would offer a swap or refund for missing items.')}
+  else if(d.packo)go('pack',{id:d.packo});
+  else if(d.tick){mut(()=>{const o=K.order(stack[stack.length-1].p.id),t=((o.ticks??={})[ME.vid]??=[]),i=+d.tick;t.includes(i)?t.splice(t.indexOf(i),1):t.push(i)});draw(0)}
+  else if(d.ready){mut(()=>{const o=K.order(d.ready);o.packed[ME.vid]=true;const vids=[...new Set(o.items.map(x=>x.vid))];if(vids.every(v=>o.packed[v]))K.setStatus(o,'ready')});
+    const o=K.order(d.ready);ME.seg='done';back();K.toast(o.status==='ready'?'Packed. Riders can now see this order':'Packed. Waiting for the other stalls in this order')}
+  else if(d.edit)editSheet(+d.edit);
+  else if(d.pstep){const ix=+d.ix;mut(()=>{const i=V().items[ix];i.price=Math.max(100,i.price+ +d.pstep)});editSheet(ix);draw(0)}
+  else if(d.astep){const ix=+d.ix;mut(()=>{const i=V().items[ix];i.avail=Math.max(0,(i.avail||0)+ +d.astep)});editSheet(ix);draw(0)}
+  else if(d.stock){const ix=+d.stock;mut(()=>{const i=V().items[ix];i.stock=!i.stock});editSheet(ix);draw(0)}
+  else if(d.rm){const ix=+d.rm,n=K.prod(V().items[ix].pid).n;mut(()=>V().items.splice(ix,1));K.closeSheet();draw(0);K.toast(n+' removed')}
+  else if('addp' in d){addSel={cat:'veg',pid:null};addSheet()}
+  else if(d.acat){addSel={cat:d.acat,pid:null};addSheet()}
+  else if(d.apid){addSel.pid=d.apid;addSheet()}
+  else if('addgo' in d){const pr=Math.round(+$('#a-price').value);if(!(pr>=100)){K.toast('Enter a price of at least UGX 100');return}
+    const p=K.prod(addSel.pid);mut(()=>V().items.unshift({pid:p.id,price:pr,stock:true,avail:K.isKg(p)?20:10}));K.closeSheet();draw(0);K.toast(p.n+' is now on sale')}
+});
+document.addEventListener('input',e=>{if('momo' in e.target.dataset){ME.momo=e.target.value;saveMe()}});
+K.onSync(()=>{const before=SC._n||0,n=myOrders().filter(o=>segOf(o)==='new').length;if(V()&&n>before)K.toast('New order received');SC._n=n;if(V())draw(0)});
+SC._n=V()?myOrders().filter(o=>segOf(o)==='new').length:0;
+draw(0);
+}
+</script>
+</body>
+</html>

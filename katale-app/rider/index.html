@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3524">
+<title>Katale Rider</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+.app.dark .bar{background:#0e3524;color:#fff}
+.app.dark .bar .icon-btn{background:rgba(255,255,255,.12);color:#fff;box-shadow:none}
+.brandmark{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px;flex:1}
+.brandmark i{font-style:normal;background:var(--yellow);color:#1b1a10;font-size:11px;padding:2px 7px;border-radius:6px}
+.top{background:#0e3524;color:#fff;margin:-64px -16px 0;padding:76px 16px 24px;border-radius:0 0 28px 28px;text-align:center;display:grid;justify-items:center;gap:10px}
+.power{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);color:#cfe3d6;box-shadow:0 0 0 10px rgba(255,255,255,.04);transition:background .35s,color .35s,box-shadow .35s,transform .2s var(--spring)}
+.power svg{width:54px;height:54px;stroke-width:2.4}
+.power:active{transform:scale(.95)}
+.power[aria-pressed=true]{background:var(--yellow);color:#1b1a10;box-shadow:0 0 0 10px rgba(246,196,55,.18),0 0 0 22px rgba(246,196,55,.07)}
+.top .earn{display:flex;gap:22px;margin-top:6px}.top .earn b{display:block;font-size:22px}
+.job{display:grid;gap:12px}
+.route{display:grid;grid-template-columns:20px minmax(0,1fr);gap:4px 10px;position:relative}
+.route i{width:12px;height:12px;border-radius:50%;margin:5px 4px;background:var(--brand2)}
+.route i.d{background:var(--red);border-radius:3px}
+.route .ln{width:2px;background:var(--line);margin:0 9px;min-height:14px}
+.fee{font-size:26px;font-weight:800;color:var(--ok)}
+.pill{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:700;color:var(--mute)}
+.pill svg{width:16px;height:16px}
+.steps3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:16px}
+.steps3 span{font-size:12px;font-weight:700;color:var(--mute);display:grid;gap:6px}
+.steps3 span::before{content:"";height:5px;border-radius:3px;background:var(--line);transition:background .4s}
+.steps3 span.on{color:var(--ink)}.steps3 span.on::before{background:var(--ok)}
+.bag{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border-radius:16px;background:var(--soft);text-align:left;width:100%;transition:background .2s}
+.bag .tick{width:32px;height:32px;border-radius:10px;box-shadow:inset 0 0 0 2px var(--line);display:grid;place-items:center;color:transparent;transition:all .25s var(--spring)}
+.bag[aria-checked=true]{background:light-dark(#e3f5ea,#14321f)}
+.bag[aria-checked=true] .tick{background:var(--ok);color:#fff;box-shadow:none}
+.bag .tick svg{width:18px;height:18px;stroke-width:3}
+.codein{display:flex;gap:10px;justify-content:center;margin:10px 0}
+.codein input{width:58px;height:66px;text-align:center;font-size:28px;font-weight:800;border-radius:16px;padding:0}
+.codein.bad{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-8px)}50%{transform:translateX(8px)}75%{transform:translateX(-4px)}}
+.daybars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:140px;margin-top:10px}
+.daybars div{display:grid;gap:4px;justify-items:center;height:100%;align-content:end;font-size:12px;color:var(--mute);font-weight:600}
+.daybars i{width:100%;border-radius:8px 8px 4px 4px;background:var(--brand2);min-height:4px;transition:height .6s var(--ease)}
+.daybars .t i{background:var(--yellow)}
+.login{min-height:100%;display:flex;flex-direction:column;background:#0e3524;color:#fff;padding:max(40px,env(safe-area-inset-top)) 22px 28px;gap:16px}
+.login .mark{width:64px;height:64px;border-radius:20px;background:var(--yellow);color:#0e3524;display:grid;place-items:center}
+.login .mark svg{width:36px;height:36px}
+.login p{color:#cfe3d6}.login select,.login input{background:#fff;color:#122018}
+</style>
+</head>
+<body class="phone">
+<div class="app" id="app">
+  <header class="bar" id="bar"></header>
+  <main class="screen" id="view"><p class="mute" style="padding:40px 0;text-align:center">Loading Katale Rider…</p></main>
+  <nav class="tabbar" id="tabs" aria-label="Main"></nav>
+</div>
+<script src="../img/manifest.js"></script>
+<script src="../shared/icons.js"></script>
+<script src="../shared/core.js"></script>
+<script>
+{
+const {esc,ugx,$}=K;
+K.load();
+const ME=K.pref('rider',{rid:null,stage:{}});
+const saveMe=()=>K.savePref('rider',ME);
+const R=()=>ME.rid&&K.rider(ME.rid);
+const share=o=>Math.round(o.fee*.85/100)*100; // rider keeps 85% of the delivery fee
+const active=()=>K.S.orders.find(o=>o.rider===ME.rid&&['ready','picked'].includes(o.status));
+const stalls=o=>[...new Set(o.items.map(x=>x.vid))].map(K.vend);
+const mine=()=>K.S.orders.filter(o=>o.rider===ME.rid&&o.status==='delivered').sort((a,b)=>b.ts-a.ts);
+const isToday=ts=>new Date(ts).toDateString()===new Date().toDateString();
+
+let stack=[{s:'home',p:{}}];
+const go=(s,p={})=>{stack.push({s,p});draw(1)};
+const back=()=>{if(stack.length>1){stack.pop();draw(-1)}};
+const tab=s=>{stack=[{s,p:{}}];draw(0)};
+const TABS=[['home','Jobs','bike'],['earn','Earnings','wallet'],['account','Account','user']];
+const backBtn=`<button class="icon-btn" data-back aria-label="Back">${KI.back}</button>`;
+function draw(dir=0){
+  if(!R())return login();
+  const cur=stack[stack.length-1],r=SC[cur.s](cur.p);
+  $('#bar').innerHTML=r.bar??`${stack.length>1?backBtn:''}<span class="t">${esc(r.title||'')}</span>`;
+  $('#app').className='app '+(r.cls||'');$('#tabs').hidden=!!r.noTabs;
+  $('#tabs').innerHTML=TABS.map(([id,n,ic])=>`<button data-tab="${id}" aria-current="${stack[0].s===id}">${KI[ic]}${n}</button>`).join('');
+  K.swap($('#view'),r.html,dir);window.scrollTo({top:0});saveMe();
+}
+function login(){
+  $('#bar').innerHTML='';$('#tabs').hidden=true;$('#app').className='app';
+  K.swap($('#view'),`<div class="login" style="margin:-64px -16px -110px"><div class="mark">${KI.bike}</div><h1>Katale Rider</h1><p>Deliver fresh food from Kampala's markets. Go online when you want to work and keep 85% of every delivery fee.</p>
+  <label class="field" style="color:#cfe3d6">Phone number<input id="l-phone" type="tel" placeholder="07XX XXX XXX" autocomplete="tel"></label>
+  <label class="field" style="color:#cfe3d6">Rider (demo: choose any)<select id="l-rid">${K.S.riders.map(r=>`<option value="${r.id}">${esc(r.n)} · ${esc(r.bike)}</option>`).join('')}</select></label>
+  <button class="btn y full" data-login>Sign in</button><p class="sm">New riders need a valid riding permit, a helmet and a smartphone. The Katale team checks every rider before their first job.</p></div>`,0);
+}
+
+const SC={};
+const jobCard=(o,soon)=>{const m=K.MKM[o.mk],vs=stalls(o);
+  return `<div class="card job" ${soon?'style="opacity:.6"':''}><div class="row sb"><span class="fee">${ugx(share(o))}</span><span class="pill">${KI.clock}${K.eta(o.km)} min · ${o.km} km</span></div>
+  <div class="route"><i></i><span><b>${esc(m.n)}</b><br><span class="sm mute">${vs.length} stall${vs.length>1?'s':''}: ${vs.map(v=>esc(v.stall)).join(', ')}</span></span><span class="ln"></span><span></span><i class="d"></i><span><b>${esc(o.buyer.area)}</b><br><span class="sm mute">${esc(o.buyer.addr)}</span></span></div>
+  <div class="row sb"><span class="sm mute">${o.items.length} items${o.buyer.pay==='Cash on delivery'?' · collect cash '+ugx(o.sub+o.fee+o.service):''}</span>${soon?'<span class="tag y">Being packed</span>':`<button class="btn" data-take="${o.id}">Accept</button>`}</div></div>`};
+SC.home=()=>{const r=R(),a=active(),on=r.online,ready=K.S.orders.filter(o=>o.status==='ready'&&!o.rider),soon=K.S.orders.filter(o=>['placed','packing'].includes(o.status)&&!o.rider);
+  const t=mine().filter(o=>isToday(o.ts));
+  return {cls:'dark',bar:`<span class="brandmark">Katale <i>RIDER</i></span>`,
+  html:`<div class="top"><button class="power" data-online aria-pressed="${on}" aria-label="Go online">${KI.power}</button><h2>${on?'You are online':'You are offline'}</h2><p class="sm" style="color:#cfe3d6">${on?'New jobs from markets near you appear below.':'Tap to start receiving delivery jobs.'}</p>
+  <div class="earn"><span><b>${ugx(t.reduce((s,o)=>s+share(o),0))}</b><span class="sm" style="color:#cfe3d6">today</span></span><span><b>${t.length}</b><span class="sm" style="color:#cfe3d6">trips</span></span><span><b>${r.rating}</b><span class="sm" style="color:#cfe3d6">rating</span></span></div></div>
+  ${a?`<div class="sec"><h2>Your current job</h2></div><button class="card row" style="width:100%;text-align:left;background:var(--yellow);color:#1b1a10" data-job="${a.id}"><span class="grow"><b>${esc(a.id)}: ${a.status==='ready'?'collect at '+esc(K.MKM[a.mk].n):'deliver to '+esc(a.buyer.area)}</b><br><span class="sm">Tap to continue</span></span>${KI.next}</button>`:''}
+  ${on?`<div class="sec"><h2>Ready for pickup</h2><span class="sm mute">${ready.length} jobs</span></div><div class="stack-y rise">${ready.map(o=>jobCard(o)).join('')||`<div class="empty">${KI.bike}<b>No jobs right now</b><span>Stay online. Jobs appear when vendors finish packing.</span></div>`}</div>
+  ${soon.length?`<div class="sec"><h2>Coming soon</h2></div><div class="stack-y">${soon.slice(0,3).map(o=>jobCard(o,true)).join('')}</div>`:''}`:''}`};
+};
+SC.job=({id})=>{const o=K.order(id),st=ME.stage[id]||0,vs=stalls(o),got=o.collected||[];
+  const head=`<div class="steps3"><span class="${st>=0?'on':''}">Go to market</span><span class="${st>=1?'on':''}">Collect</span><span class="${st>=2?'on':''}">Deliver</span></div>`;
+  let body='';
+  if(o.status==='delivered')body=`<div class="empty" style="color:var(--ink)"><div class="pop" style="width:90px;height:90px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center">${KI.check.replace('<svg','<svg width="48" height="48"')}</div><h2>Delivered</h2><p class="mute">You earned ${ugx(share(o))}</p><button class="btn" data-tab="home">Find the next job</button></div>`;
+  else if(st===0)body=`<div class="card stack-y"><span class="sm mute">Pick up at</span><h2>${esc(K.MKM[o.mk].n)}</h2><p class="mute">${esc(K.MKM[o.mk].hrs)}</p>
+    ${vs.map(v=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span class="icon-btn" style="box-shadow:none;background:var(--soft)">${KI.store}</span><span class="grow"><b>Stall ${esc(v.stall)}</b> · ${esc(v.n)}<br><span class="sm mute">${esc(v.phone)}</span></span></div>`).join('')}</div>
+    <div class="dock"><button class="btn full" data-stage="1">I've arrived at the market</button></div>`;
+  else if(st===1){const all=vs.every(v=>got.includes(v.id));body=`<p class="mute" style="margin-bottom:12px">Check each bag against the list, then tick the stall.</p><div class="stack-y">${vs.map(v=>`<button class="bag" role="checkbox" aria-checked="${got.includes(v.id)}" data-got="${v.id}"><span><b>Stall ${esc(v.stall)} · ${esc(v.n)}</b><br><span class="sm">${o.items.filter(x=>x.vid===v.id).map(x=>esc(K.qtyLabel(K.prod(x.pid),x.qty)+' '+K.prod(x.pid).n.toLowerCase())).join(', ')}</span></span><span class="tick">${KI.check}</span></button>`).join('')}</div>
+    <div class="dock"><button class="btn full" data-pickup="${o.id}" ${all?'':'disabled'}>${all?'All bags collected: start delivery':'Collect every bag to continue'}</button></div>`}
+  else body=`<div class="card stack-y"><span class="sm mute">Deliver to</span><h2>${esc(o.buyer.name)}</h2><p><b>${esc(o.buyer.area)}</b>, ${esc(o.buyer.addr)}</p><p class="row sm">${KI.phone.replace('<svg','<svg width="18" height="18"')} ${esc(o.buyer.phone)}</p>
+    ${o.buyer.pay==='Cash on delivery'?`<span class="tag y">Collect cash: ${ugx(o.sub+o.fee+o.service)}</span>`:`<span class="tag g">Paid with ${esc(o.buyer.pay)}</span>`}</div>
+    <div class="card" style="margin-top:12px;text-align:center"><h3>Ask the buyer for their delivery code</h3><div class="codein" id="cin">${[0,1,2,3].map(i=>`<input inputmode="numeric" maxlength="1" aria-label="Digit ${i+1}" data-ci="${i}">`).join('')}</div><p class="sm mute">The 4-digit code is in the buyer's Katale app.</p></div>
+    <div class="dock"><button class="btn full r" data-deliver="${o.id}">Confirm delivery</button></div>`;
+  return {title:o.id,noTabs:o.status!=='delivered',html:head+body+'<div style="height:90px"></div>'};
+};
+SC.earn=()=>{const ds=mine(),days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d}),
+  per=days.map(d=>ds.filter(o=>new Date(o.ts).toDateString()===d.toDateString()).reduce((s,o)=>s+share(o),0)),mx=Math.max(1,...per),tot=ds.reduce((s,o)=>s+share(o),0);
+  return {title:'Earnings',html:`<div class="card"><span class="sm mute">Last 7 days</span><div style="font-size:34px;font-weight:800;letter-spacing:-.02em">${ugx(per.reduce((a,b)=>a+b,0))}</div>
+  <div class="daybars">${days.map((d,i)=>`<div class="${i===6?'t':''}"><i style="height:${per[i]/mx*100}%"></i>${d.toLocaleDateString([],{weekday:'short'})}</div>`).join('')}</div></div>
+  <div class="card row sb" style="margin-top:12px"><span><span class="sm mute">All time</span><br><b>${ugx(tot)}</b></span><span><span class="sm mute">Trips</span><br><b>${ds.length}</b></span><span><span class="sm mute">You keep</span><br><b>85%</b></span></div>
+  <div class="sec"><h2>Trips</h2></div><div class="stack-y">${ds.map(o=>`<div class="card row sb"><span><b>${esc(K.MKM[o.mk].n)} to ${esc(o.buyer.area)}</b><br><span class="sm mute">${esc(o.id)} · ${o.km} km · ${K.ago(o.ts)}</span></span><b style="color:var(--ok)">${ugx(share(o))}</b></div>`).join('')||`<div class="empty">${KI.wallet}<b>No trips yet</b></div>`}</div>`}};
+SC.account=()=>{const r=R();return {title:'Account',html:`<div class="card stack-y"><div><span class="sm mute">Rider</span><p class="b">${esc(r.n)}</p></div><div><span class="sm mute">Motorbike</span><p class="b">${esc(r.bike)}</p></div><div><span class="sm mute">Rating</span><p class="b">${r.rating} out of 5</p></div></div>
+  <div class="card" style="margin-top:12px"><h3>Ride safe</h3><p class="sm mute" style="margin-top:6px">Wear your helmet, keep food bags closed and upright, and never hand over food without the buyer's code.</p></div>
+  <button class="btn full ghost" style="margin-top:14px" data-logout>Sign out</button>`}};
+
+function mut(fn){K.load();fn();K.save()}
+document.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
+  if('back' in d)back();
+  else if(d.tab)tab(d.tab);
+  else if('login' in d){ME.rid=$('#l-rid').value;stack=[{s:'home',p:{}}];draw(0)}
+  else if('logout' in d){ME.rid=null;draw(0)}
+  else if('online' in d){if(active()&&R().online){K.toast('Finish your current job first');return}mut(()=>{const r=R();r.online=!r.online});draw(0);K.toast(R().online?'You are online':'You are offline')}
+  else if(d.take){if(active()){K.toast('Finish your current job first');return}let ok=true;mut(()=>{const o=K.order(d.take);if(o.rider)ok=false;else o.rider=ME.rid});
+    if(!ok){K.toast('Another rider took this job');draw(0);return}ME.stage[d.take]=0;go('job',{id:d.take})}
+  else if(d.job)go('job',{id:d.job});
+  else if(d.stage){ME.stage[stack[stack.length-1].p.id]=+d.stage;draw(1)}
+  else if(d.got){mut(()=>{const o=K.order(stack[stack.length-1].p.id),c=(o.collected??=[]);c.includes(d.got)?c.splice(c.indexOf(d.got),1):c.push(d.got)});draw(0)}
+  else if(d.pickup){mut(()=>K.setStatus(K.order(d.pickup),'picked'));ME.stage[d.pickup]=2;draw(1);K.toast('The buyer can now see you are on the way')}
+  else if(d.deliver){const o=K.order(d.deliver),code=[...document.querySelectorAll('[data-ci]')].map(i=>i.value).join('');
+    if(code!==o.code){const c=$('#cin');c.classList.remove('bad');void c.offsetWidth;c.classList.add('bad');K.toast(code.length<4?'Enter all 4 digits':'That code is wrong. Ask the buyer again');return}
+    mut(()=>K.setStatus(K.order(d.deliver),'delivered'));draw(0)}
+});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.ci!==undefined){t.value=t.value.replace(/\D/g,'').slice(-1);if(t.value)t.nextElementSibling?.focus()}});
+document.addEventListener('keydown',e=>{const t=e.target;if(t.dataset&&t.dataset.ci!==undefined&&e.key==='Backspace'&&!t.value)t.previousElementSibling?.focus()});
+K.onSync(()=>{if(R()&&!document.activeElement?.dataset?.ci)draw(0)});
+draw(0);
+}
+</script>
+</body>
+</html>

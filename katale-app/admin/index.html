@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Katale Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+body{background:var(--bg)}
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100%}
+aside{background:#0e3524;color:#fff;padding:20px 14px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+aside .bm{font-weight:800;font-size:20px;padding:4px 10px 18px;display:flex;gap:8px;align-items:center}
+aside .bm i{font-style:normal;background:var(--yellow);color:#1b1a10;font-size:11px;padding:2px 7px;border-radius:6px}
+aside button{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;color:#cfe3d6;font-weight:600;text-align:left;transition:background .2s,color .2s}
+aside button svg{width:20px;height:20px}
+aside button[aria-current=true]{background:rgba(255,255,255,.1);color:#fff}
+aside .n{margin-left:auto;background:var(--red);color:#fff;font-size:12px;border-radius:9px;padding:0 7px}
+main{padding:24px clamp(16px,3vw,36px) 60px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kp div{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px}
+.kp b{display:block;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.board{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
+.col{background:var(--soft);border-radius:var(--r);padding:12px;display:grid;gap:10px;align-content:start;min-height:180px}
+.col h3{display:flex;justify-content:space-between;font-size:14px}
+.oc{background:var(--card);border-radius:14px;padding:12px;box-shadow:var(--sh);display:grid;gap:4px;font-size:14px;animation:rise .4s var(--ease) both}
+.late{box-shadow:inset 3px 0 0 var(--red),var(--sh)}
+.bar2{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) minmax(0,auto);gap:10px;align-items:center;margin:9px 0;font-size:14px}
+.bar2 span:nth-child(2){height:20px;border-radius:6px;background:var(--soft);overflow:hidden}
+.bar2 i{display:block;height:100%;background:var(--brand2);border-radius:6px;transition:width .6s var(--ease)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin-top:16px}
+table{border-collapse:collapse;width:100%;background:var(--card);border-radius:var(--r);overflow:hidden;box-shadow:var(--sh)}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14.5px;vertical-align:middle}
+th{font-size:12.5px;color:var(--mute);font-weight:700;background:var(--soft)}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.tools input{max-width:320px}
+@media(max-width:820px){.shell{grid-template-columns:minmax(0,1fr)}aside{position:sticky;height:auto;flex-direction:row;overflow-x:auto;padding:10px;z-index:10}aside .bm{padding:4px 10px}aside button{flex:none}aside button span.l{display:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:calc(8em + 14px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:12.5px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="shell"><aside id="nav"></aside><main id="view"><p class="mute">Loading Katale Admin…</p></main></div>
+<script src="../img/manifest.js"></script>
+<script src="../shared/icons.js"></script>
+<script src="../shared/core.js"></script>
+<script>
+{
+const {esc,ugx,$}=K;
+K.load();
+const ME=K.pref('admin',{view:'live',q:'',of:'all'});
+const val=o=>o.sub+o.fee+o.service;
+const PAGES=[['live','Live orders','chart'],['approve','Approvals','check'],['vendors','Vendors','store'],['riders','Riders','bike'],['orders','All orders','orders']];
+function draw(){
+  $('#nav').innerHTML=`<div class="bm">Katale <i>ADMIN</i></div>`+PAGES.map(([id,n,ic])=>`<button data-view="${id}" aria-current="${ME.view===id}">${KI[ic]}<span class="l">${n}</span>${id==='approve'&&K.S.apps.length?`<span class="n">${K.S.apps.length}</span>`:''}</button>`).join('');
+  K.swap($('#view'),V[ME.view](),0);K.savePref('admin',ME);
+}
+const V={};
+V.live=()=>{const os=K.S.orders.filter(o=>o.status!=='cancelled'),td=os.filter(o=>Date.now()-o.ts<864e5),open=os.filter(o=>!['delivered'].includes(o.status));
+  const per=K.MK.map(m=>({m,v:os.filter(o=>o.mk===m.id).reduce((a,o)=>a+o.sub,0)})).sort((a,b)=>b.v-a.v),mx=Math.max(1,...per.map(x=>x.v));
+  const kg=os.flatMap(o=>o.items).filter(x=>K.isKg(K.prod(x.pid))).reduce((a,x)=>a+x.qty,0);
+  const cols=[['placed','New'],['packing','Packing'],['ready','Waiting for rider'],['picked','On the way']];
+  const top={};os.flatMap(o=>o.items).forEach(x=>top[x.pid]=(top[x.pid]||0)+x.price*x.qty);const tops=Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,6),tm=Math.max(1,...tops.map(t=>t[1]));
+  return `<div class="head"><div><p class="mute b">Operations</p><h1>Live orders</h1></div><span class="tag g">Updates live from the buyer, seller and rider apps</span></div>
+  <div class="kp rise"><div><span class="sm mute">Orders, last 24 h</span><b>${td.length}</b></div><div><span class="sm mute">Food sold, all time</span><b>${ugx(os.reduce((a,o)=>a+o.sub,0))}</b></div><div><span class="sm mute">Weighed food sold</span><b>${kg%1?kg.toFixed(1):kg} kg</b></div><div><span class="sm mute">Riders online</span><b>${K.S.riders.filter(r=>r.online).length} of ${K.S.riders.length}</b></div></div>
+  <div class="sec"><h2>In progress</h2><span class="sm mute">${open.length} orders · red edge means waiting over 20 minutes</span></div>
+  <div class="board">${cols.map(([s,n])=>{const xs=open.filter(o=>o.status===s);return `<div class="col"><h3>${n}<span class="mute">${xs.length}</span></h3>${xs.map(o=>{const last=(o.log||[]).slice(-1)[0]?.ts||o.ts;return `<div class="oc ${Date.now()-last>12e5?'late':''}"><b>${esc(o.id)} · ${ugx(val(o))}</b><span class="mute">${esc(K.MKM[o.mk].n)} → ${esc(o.buyer.area)}</span><span class="sm">${o.items.length} items · ${[...new Set(o.items.map(x=>x.vid))].length} stalls${o.rider?' · '+esc(K.rider(o.rider).n):''}</span><span class="sm mute">${K.ago(last)}</span></div>`}).join('')}</div>`}).join('')}</div>
+  <div class="two"><div class="card"><h2>Sales by market</h2>${per.map(x=>`<div class="bar2"><span>${esc(x.m.n)}</span><span><i style="width:${x.v/mx*100}%"></i></span><span class="sm b">${ugx(x.v)}</span></div>`).join('')}</div>
+  <div class="card"><h2>Top food items</h2>${tops.map(([pid,v])=>`<div class="bar2"><span>${esc(K.prod(pid).n)}</span><span><i style="width:${v/tm*100}%;background:var(--yellow)"></i></span><span class="sm b">${ugx(v)}</span></div>`).join('')}</div></div>`;
+};
+V.approve=()=>`<div class="head"><div><p class="mute b">Trust and safety</p><h1>Approvals</h1></div></div><p class="mute" style="margin-bottom:14px">New stalls must sell food only. New riders need a permit, a helmet and a phone check.</p>
+  <div class="stack-y rise">${K.S.apps.map(a=>`<div class="card row wrap-row"><span class="icon-btn" style="box-shadow:none;background:var(--soft)">${a.kind==='rider'?KI.bike:KI.store}</span><span class="grow"><b>${esc(a.n)}</b> <span class="tag">${a.kind==='rider'?'Rider':'Stall'}</span><br><span class="sm mute">${a.kind==='rider'?`Motorbike ${esc(a.bike)}`:`${esc(a.owner)} · ${esc(K.MKM[a.mk].n)}, stall ${esc(a.stall)} · ${esc(K.CATN[a.cat])}`} · ${esc(a.phone)} · applied ${K.ago(a.ts)}</span></span>
+  <button class="btn ghost sm" data-reject="${a.id}">Reject</button><button class="btn sm" data-approve="${a.id}">Approve</button></div>`).join('')||`<div class="empty">${KI.check}<b>Nothing waiting</b></div>`}</div>`;
+V.vendors=()=>{const q=ME.q.toLowerCase(),vs=K.S.vendors.filter(v=>!q||(v.n+' '+K.MKM[v.mk].n).toLowerCase().includes(q));
+  return `<div class="head"><div><p class="mute b">${K.S.vendors.length} stalls in ${K.MK.length} markets</p><h1>Vendors</h1></div></div>
+  <div class="tools"><input id="vq" type="search" placeholder="Search stall or market" value="${esc(ME.q)}" data-q></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Stall</th><th>Market</th><th>Items in stock</th><th>Rating</th><th>Status</th><th>Active</th></tr></thead><tbody>
+  ${vs.map(v=>`<tr><td><b>${esc(v.n)}</b><br><span class="sm mute">Stall ${esc(v.stall)} · ${esc(v.phone)}</span></td><td>${esc(K.MKM[v.mk].n)}</td><td>${v.items.filter(i=>i.stock).length} of ${v.items.length}</td><td>${v.rating}</td><td>${!v.active?'<span class="tag r">Suspended</span>':v.open===false?'<span class="tag">Closed</span>':'<span class="tag g">Open</span>'}</td><td><button class="toggle" data-act="${v.id}" aria-pressed="${v.active}" aria-label="Active"></button></td></tr>`).join('')}</tbody></table></div>`};
+V.riders=()=>`<div class="head"><div><p class="mute b">Delivery fleet</p><h1>Riders</h1></div></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Rider</th><th>Motorbike</th><th>Status</th><th>Deliveries</th><th>Rating</th></tr></thead><tbody>
+  ${K.S.riders.map(r=>{const busy=K.S.orders.find(o=>o.rider===r.id&&['ready','picked'].includes(o.status));return `<tr><td><b>${esc(r.n)}</b></td><td>${esc(r.bike)}</td><td>${busy?`<span class="tag y">On ${esc(busy.id)}</span>`:r.online?'<span class="tag g">Online</span>':'<span class="tag">Offline</span>'}</td><td>${K.S.orders.filter(o=>o.rider===r.id&&o.status==='delivered').length}</td><td>${r.rating}</td></tr>`}).join('')}</tbody></table></div>`;
+V.orders=()=>{const os=[...K.S.orders].sort((a,b)=>b.ts-a.ts).filter(o=>ME.of==='all'||o.status===ME.of);
+  return `<div class="head"><div><p class="mute b">${K.S.orders.length} orders</p><h1>All orders</h1></div></div>
+  <div class="tools">${[['all','All'],...K.STEPS.map(s=>[s[0],s[1]]),['cancelled','Cancelled']].map(([k,n])=>`<button class="chip" data-of="${k}" aria-pressed="${ME.of===k}">${n}</button>`).join('')}</div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Order</th><th>Buyer</th><th>Market</th><th>Items</th><th>Total</th><th>Status</th><th>Rider</th></tr></thead><tbody>
+  ${os.map(o=>`<tr><td><b>${esc(o.id)}</b><br><span class="sm mute">${K.ago(o.ts)}</span></td><td>${esc(o.buyer.name)}<br><span class="sm mute">${esc(o.buyer.area)}</span></td><td>${esc(K.MKM[o.mk].n)}</td><td class="sm">${o.items.map(x=>esc(K.qtyLabel(K.prod(x.pid),x.qty)+' '+K.prod(x.pid).n.toLowerCase())).join(', ')}</td><td>${ugx(val(o))}</td>
+  <td><span class="tag ${o.status==='delivered'?'g':o.status==='cancelled'?'r':'y'}">${o.status==='cancelled'?'Cancelled':esc(K.STEPS[K.STI[o.status]][1])}</span></td><td>${o.rider?esc(K.rider(o.rider).n):''}</td></tr>`).join('')}</tbody></table></div>`};
+
+function mut(fn){K.load();fn();K.save()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.view){ME.view=d.view;draw()}
+  else if(d.act){mut(()=>{const v=K.vend(d.act);v.active=!v.active});draw()}
+  else if(d.of){ME.of=d.of;draw()}
+  else if(d.reject){mut(()=>{K.S.apps=K.S.apps.filter(a=>a.id!==d.reject)});draw();K.toast('Application rejected')}
+  else if(d.approve){let n;mut(()=>{const a=K.S.apps.find(x=>x.id===d.approve);n=a.n;
+    if(a.kind==='rider')K.S.riders.push({id:'r'+Date.now(),n:a.n,bike:a.bike,online:false,rating:5});
+    else K.S.vendors.push({id:'v'+Date.now(),n:a.n,owner:a.owner,mk:a.mk,stall:a.stall,phone:a.phone,rating:5,active:true,open:true,items:K.P.filter(p=>p.cat===a.cat).slice(0,5).map(p=>({pid:p.id,price:p.price,stock:true,avail:20}))});
+    K.S.apps=K.S.apps.filter(x=>x!==a)});draw();K.toast(n+' approved')}
+});
+document.addEventListener('input',e=>{if('q' in e.target.dataset){ME.q=e.target.value;const p=e.target.selectionStart;draw();const q=$('#vq');q.focus();q.setSelectionRange(p,p)}});
+K.onSync(()=>{if(!document.activeElement||document.activeElement.tagName!=='INPUT')draw()});
+setInterval(()=>{if(ME.view==='live'&&document.activeElement?.tagName!=='INPUT')draw()},60000);
+draw();
+}
+</script>
+</body>
+</html>

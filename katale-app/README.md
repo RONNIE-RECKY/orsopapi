@@ -1,38 +1,54 @@
 # Katale: Kampala food market delivery (prototype)
 
-Katale connects buyers with food vendors in Kampala's markets and gets their orders delivered by boda riders.
-It sells **food only**: vegetables, fruits, matooke and tubers, grains and flour, beans and nuts, fish, meat and eggs, and spices.
-Clothes, electronics and household goods are blocked.
+Katale brings Kampala's food markets to people's phones. Buyers order fresh food **by the kilo** from real market stalls, vendors weigh and pack it, and boda riders deliver it.
+It sells food only: vegetables, fruits, matooke and tubers, grains and flour, beans and nuts, fish, meat and eggs, and spices.
 
-Open `index.html` in any browser. It needs no build step and no server.
+**The plan, workflow and roadmap are in [STRATEGY.md](STRATEGY.md).**
 
-## The four sides
+## Four separate apps
 
-| Side | What they can do |
-|------|------------------|
-| **Buyer** | Choose a delivery area, see the markets nearest to them (or pick any market), browse food by category or search, and compare every vendor selling the same item (cheapest, nearest, best rated). They fill a basket, check out with MTN Mobile Money, Airtel Money or cash on delivery, and track the order. |
-| **Vendor** | See incoming orders and mark them packed. Manage the stall: edit prices, mark items in or out of stock, and remove items. Add food items (non-food names are refused). Register a new stall for approval. |
-| **Rider** | See packed orders ready for pickup, take a job, mark it picked up and delivered, and track earnings. |
-| **Admin** | View an overview of orders, sales by market and active vendors. Approve or reject new stalls, suspend vendors, and see all orders. |
+Each group of users gets its own app. Nobody picks a role inside the app.
 
-Order flow: **Placed → Packing → Ready for pickup → On the way → Delivered**.
-A basket with food from several markets is split into one delivery per market.
+| Folder | App | For | Main screens |
+|--------|-----|-----|--------------|
+| `buyer/` | **Katale** | Households, offices | Onboarding, home feed with nearby markets, product page with kg selector and vendor comparison, market and stall pages, basket, checkout (MoMo, Airtel, cash), order tracking with a delivery code |
+| `seller/` | **Katale Seller** | Market stall owners | Sign in, today dashboard with open/closed switch, orders (new → packing → done), weigh-and-tick packing list, stock with price and kg editing, add food items |
+| `rider/` | **Katale Rider** | Boda boda riders | Sign in, online switch, jobs with pickup and drop-off, step-by-step job (go to market → collect each stall's bag → deliver with the 4-digit code), earnings |
+| `admin/` | **Katale Admin** | Operations team (web) | Live order board, approvals for stalls and riders, sales by market, vendors, riders, all orders |
 
-## Markets included
+`index.html` is a launcher that links to the four apps and shows how one order moves between them.
 
-Nakasero, Owino (St. Balikuddembe), Kalerwe, Nakawa, Bugolobi, Wandegeya, Kasubi, Ntinda and Nateete.
-Each market has six sample stalls: greens, fruits, matooke and tubers, grains and beans, fish and eggs, and a mixed fresh corner.
+## Try the full order flow
 
-## Notes
+Serve the folder (for example `python3 -m http.server` inside `katale-app/`) and open `index.html`. Then:
 
-- All vendors, prices, distances and orders are **sample data**. Distances are approximate road distances, and the delivery fee is calculated from them.
-- Data is saved in the browser's localStorage, so all four sides share it on one device. That is how you can demo a full order.
-- Payments are simulated.
+1. **Katale:** pick an item, choose 2 kg, add it to the basket, and check out. Note the 4-digit delivery code.
+2. **Katale Seller:** sign in as the stall you bought from, accept the order, tick each item as weighed, and mark it packed.
+3. **Katale Rider:** go online, accept the job, tick each stall's bag, start the delivery, and enter the buyer's code.
+4. **Katale** now shows the order as delivered, and **Katale Admin** shows it on the board and in sales.
 
-## Next steps to go live
+The apps share data through the browser's local storage, so open them as tabs in the **same browser**. They update each other live.
 
-1. Add a backend (for example Firebase, Supabase or Django with PostgreSQL) for shared accounts, stalls and orders.
-2. Add phone-number login with SMS one-time codes for buyers, vendors and riders.
-3. Connect MTN MoMo and Airtel Money payment APIs, plus vendor payouts.
-4. Use GPS for "near me" and live rider tracking on a map.
-5. Package it as an Android app (Flutter, or a PWA wrapper).
+## Code layout
+
+```
+katale-app/
+  index.html            launcher
+  buyer/ seller/ rider/ admin/   one app each
+  shared/core.js        catalogue, markets, order rules, data store, shared UI (sheets, toasts, screen transitions)
+  shared/base.css       design system: Plus Jakarta Sans, colours, components, motion
+  shared/icons.js       line icons
+  img/p/  img/m/        product and market photos (Wikimedia Commons, see img/credits.json)
+  img/manifest.js       list of photos present; items without a photo fall back to a coloured tile
+```
+
+## Design notes
+
+- **Weights:** weighed items sell in 0.5 kg steps, with ½, 1, 2 and 5 kg shortcuts. The kg amount appears on the product page, basket, seller packing list, rider bag check and receipt.
+- **Motion:** screens slide in and out, sheets rise from the bottom, and the basket badge bounces when you add something. All motion is turned off when the phone's "reduce motion" setting is on.
+- **Photos:** real photos of food, many taken in Ugandan markets, from Wikimedia Commons under Creative Commons licences. Every credit is listed in the buyer app (Account) and in `img/credits.json`. Before launch, replace them with our own photos from the pilot markets.
+- **Local names:** Luganda names are shown where we are confident of them. Check them with vendors during field research.
+
+## What is simulated
+
+Vendors, prices, distances and orders are **sample data**. Sign-in, payments and SMS are not connected. The next steps for a real product are in STRATEGY.md.
