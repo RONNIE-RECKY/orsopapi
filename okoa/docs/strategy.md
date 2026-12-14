@@ -31,19 +31,22 @@ they are trustworthy to strangers, and lose time to calls that come to nothing.
 
 Three products on one platform:
 
-1. **Okoa (driver app, iOS and Android)** — one tap to get a mechanic, a tow truck or fuel delivered to your exact
-   location, with the price shown up front; live tracking of the provider; a directory of verified garages, fuel
-   stations, tyre services, auto electricians and parts dealers near you; a **shop** to compare and order spare parts
-   and book car services (servicing, diagnostics, tyres, bodywork, car wash…) from verified businesses nearby; ratings
-   after every job.
+1. **Okoa (driver app, iOS and Android)** — one tap to get a mechanic, an auto electrician or a tow truck to your exact
+   location, or fuel from a station you choose, with the price shown up front and how many partners are online near
+   you; live tracking of the provider; paying in the app by mobile money or in cash; a directory of verified garages,
+   fuel stations, tyre services, auto electricians, parts dealers and **washing bays** near you; a **shop** to compare
+   and order spare parts and accessories, with fitting by the shop if wanted, and book car services (servicing,
+   diagnostics, tyres, bodywork, car wash…) from verified businesses nearby; ratings after every job.
 2. **Okoa Partner (provider app, iOS and Android)** — quick phone sign-up, guided business profile, document upload
-   (camera, gallery or PDF), status of verification, **the partner's own price list**, an online/offline switch, job
-   offers with a countdown and the price they will be paid, navigation to the driver, status updates, a **shop
-   catalogue and order inbox**, earnings, ratings and **billing** (subscription, fees and payments).
+   (camera, gallery or PDF), status of verification, **the partner's own price list** (for stations, pump prices and
+   what is in stock), an online/offline switch, job offers with a countdown and the price they will be paid,
+   navigation to the driver, status updates, **the bill sent to the driver** and whether it was paid in the app or in
+   cash, a **shop catalogue and order inbox**, earnings, ratings and **billing** (subscription, fees, payments and
+   money collected for them).
 3. **Okoa Console (web, for the verification and operations team)** — verification queue, document review with
    send-back reasons, approve / request changes / reject / suspend decisions with an audit trail, provider directory,
-   request and shop-order monitoring, a **live map** of partners and open requests, and **billing** (payments to
-   match, partner balances, adjustments).
+   request and shop-order monitoring, a **live map** of partners and open requests, **payments made in the app**
+   (with refunds to send), and **billing** (payments to match, partner balances, payouts, adjustments).
 
 ### Principles
 
@@ -55,7 +58,9 @@ Three products on one platform:
   dropping connections, SMS for sign-in, phone and WhatsApp for contact.
 - **Honest prices.** Where a job can be priced before anyone sees the car — a jump start, a battery, a puncture, a tow,
   fuel — the partner sets the price and the driver sees it before asking. Where it cannot — a breakdown nobody has
-  diagnosed yet — the driver sees the call-out fee and the repair is agreed on site. Drivers never pay Okoa a fee.
+  diagnosed yet — the price is agreed on site, after the mechanic has seen the car, and the mechanic sends it to the
+  driver through the app. The only fee a driver ever pays Okoa is a small flat fee on a breakdown repair, and only
+  once a mechanic is on the way.
 
 ### Registration ("quick registration")
 
@@ -65,22 +70,36 @@ and resume at any time; the app shows exactly what is still missing.
 
 ## 3. How a request works
 
-1. The driver chooses **Mechanic**, **Tow truck** or **Fuel delivery**, confirms the pin and (optionally) the problem,
-   vehicle, destination or litres. For a flat battery or tyre they can pick the fix they want (jump start, new battery,
-   puncture repair, fit the spare) or "not sure". The app shows the price range from verified partners nearby.
+1. The driver chooses **Mechanic**, **Auto electrician** or **Tow truck**, confirms the pin and (optionally) the
+   problem, vehicle or destination. For a flat battery or tyre they can pick the fix they want (jump start, new battery,
+   puncture repair, fit the spare) or "not sure". Before asking, the app shows the price range from verified partners
+   nearby and how many of them are online, with the distance to the nearest.
 2. The platform offers the job to the nearest verified, online providers of the right type **that have priced that
    job**, in small batches, widening the radius (5 → 10 → 20 → 40 km) if nobody accepts. Each offer is open for 45
    seconds and shows the partner exactly what they will be paid.
 3. The first provider to accept gets the job and **their price is locked**; everyone else's offer closes instantly.
 4. The driver sees who is coming, the agreed price, their rating and verified badge, can call or WhatsApp them, and
    follows them on the map. The provider sees the driver's live position and gets one-tap navigation.
-5. The provider marks _on the way_, _arrived_, _started_ and _completed_. Fixed-price jobs complete at the locked price;
-   for a breakdown repair the mechanic enters the total agreed with the driver after diagnosis. The driver pays the
-   provider directly and rates the job.
+5. The provider marks _on the way_, _arrived_ and _started_, then **sends the bill**: the locked price for a fixed job,
+   or the price agreed with the driver for a repair. The driver pays it in the app by mobile money (a prompt on their
+   phone) or in cash, which the provider confirms. Only then can the job be completed, and the driver rates it.
 6. If nobody accepts within 10 minutes, the driver is told and shown trusted businesses nearby to call directly.
 
-Problem-specific routing is built in: a flat tyre goes to tyre services first, a flat battery to auto electricians, an
-accident to mechanics and tow operators.
+Problem-specific routing is built in: a flat tyre goes to tyre services first, a flat battery or an electrical fault to
+auto electricians and mechanics, an accident to mechanics and tow operators.
+
+**Breakdown repairs.** When nobody knows what is wrong yet, nobody can give a price. The mechanic comes, diagnoses the
+fault and agrees the price with the driver face to face. Okoa charges a flat service fee to each side at the moment
+they are paired — UGX 3,000 to the driver by a mobile money prompt and UGX 5,000 to the mechanic on their account —
+instead of a percentage of a price nobody knows. The driver's fee is refunded automatically if no mechanic is paired;
+once one is on the way it is kept, as is the mechanic's if they pull out.
+
+**Fuel.** The driver chooses the fuel and the litres and sees every station nearby with the full price: litres at that
+station's pump price, plus its delivery fee (a base fee and a rate per km of road to the driver). Only stations that
+are online, deliver, sell that fuel, have it in stock and reach the driver can be chosen; the others are listed with
+the reason, so a closed station at night is visible but not selectable. The order goes to that station only. If it
+declines or does not answer, the driver is asked to choose another station. Stations change their pump prices and
+mark a fuel out of stock from the partner app at any time.
 
 ### Pricing
 
@@ -89,43 +108,61 @@ accident to mechanics and tow operators.
 | Jump start, new battery fitted         | Each mechanic / auto electrician                | Fixed price range from partners nearby      |
 | Puncture repair, fit spare wheel       | Each mechanic / tyre service                    | Fixed price range from partners nearby      |
 | Tow                                    | Each tow operator: hook-up fee + rate per km    | Fixed price for the distance to drop-off    |
-| Fuel delivery                          | Each station: its own pump price + delivery fee | Fixed price for the litres ordered          |
-| Breakdown repair (fault not yet known) | Mechanic's call-out fee; repair agreed on site  | Call-out fee range, "repair agreed on site" |
-| Parts and car services in the shop     | Each business, per item                         | The item price, plus delivery if chosen     |
+| Fuel delivery                          | Each station: its own pump price + delivery fee | Each station's price for the litres ordered |
+| Breakdown repair (fault not yet known) | Call-out fee as a guide; price agreed on site   | Call-out fee range and Okoa's service fee   |
+| Parts and car services in the shop     | Each business, per item, and per fitting        | The item price, fitting and delivery chosen |
 
 A partner only receives offers for the jobs they have priced. Until partners nearby have priced a job, the app shows
-typical Kampala prices instead (call-out UGX 30,000; jump start UGX 25,000; tow UGX 150,000 + UGX 5,000/km; fuel
-delivery UGX 15,000 + pump price), and labels them as such.
+typical Kampala prices instead (call-out UGX 30,000; jump start UGX 25,000; tow UGX 150,000 + UGX 5,000/km), and labels
+them as such. Fuel is always priced by the station the driver chooses.
 
 ### The shop
 
-Spare parts dealers, garages, tyre services, auto electricians and stations list what they sell — parts (with brand,
-condition, the cars they fit and stock) and services (with typical duration). Drivers search by part, brand or car
-model, filter by category, and see the nearest or cheapest first. An order is either collected at the business or
-delivered (if the business set a delivery fee and the address is within its service radius). The business accepts or
-declines with a reason, marks it ready or out for delivery, then completed; unanswered orders are cancelled after 24
-hours. The driver pays the business directly.
+Spare parts dealers, garages, tyre services, auto electricians, stations and washing bays list what they sell — parts
+and accessories (with brand, condition, the cars they fit, stock and, if they fit it, a fitting price) and services
+(with typical duration, such as a full service or a wash). Drivers search by part, brand or car model, filter by
+category, and see the nearest or cheapest first. They choose the quantity, whether the business should fit the part,
+and collection at the business or delivery (if the business set a delivery fee and the address is within its service
+radius). They pay in the app by mobile money or in cash.
+
+An order paid in the app reaches the business only once the payment has gone through; if it is not paid within 30
+minutes it is dropped. The business accepts or declines with a reason, marks it ready or out for delivery, then
+completed; unanswered orders are cancelled after 24 hours. A paid order that is declined or cancelled is refunded.
+
+**Washing bays** have their own partner type. Drivers find the nearest ones in the directory, with opening hours and
+directions, and book washes (including a mobile wash, where a bay offers one) through the shop.
 
 ## 4. Business model
 
-**Drivers pay nothing to Okoa.** They pay partners directly (cash or mobile money) at the price shown in the app. All
-platform revenue comes from partners, who get customers they would not otherwise reach:
+Platform revenue comes almost entirely from partners, who get customers they would not otherwise reach. Drivers pay
+partners the price shown or agreed in the app, and pay Okoa only the flat fee on a breakdown repair:
 
-| Revenue                    | How it works                                                                                                          |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Monthly subscription       | UGX 50,000 per business per month, after a 30-day free trial that starts when the business is approved.               |
-| Service fee on jobs        | 10% of the amount the driver paid, charged when the job is completed. Fuel litres are passed on at cost and excluded. |
-| Service fee on shop orders | 5% of the items (delivery fees are excluded), charged when the order is completed.                                    |
+| Revenue                    | How it works                                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Monthly subscription       | UGX 50,000 per business per month, after a 30-day free trial that starts when the business is approved.              |
+| Service fee on fixed jobs  | 10% of the price, charged when the job is completed. Fuel litres are passed on at cost; the fee is on delivery only. |
+| Pairing fee on repairs     | UGX 5,000 to the mechanic when paired with a breakdown, in place of the 10%.                                         |
+| Driver fee on repairs      | UGX 3,000 to the driver when a mechanic is paired, refunded if none is.                                              |
+| Service fee on shop orders | 5% of the items and fitting (delivery fees are excluded), charged when the order is completed.                       |
 
 All amounts are configuration (`BILLING_*`), so they can change per market without a release. Fees and subscriptions
 build up a balance on the partner's account, which they pay by mobile money from the partner app. A balance unpaid 14
 days after it falls due pauses the account: the partner goes offline and stops receiving jobs and orders until it is
 paid. Their verified listing is not removed, so paying restores them instantly.
 
-**Collecting payments.** Until merchant accounts with MTN MoMo and Airtel Money are in place, partners pay to the
-company's merchant code quoting their account reference, tap _I have sent the money_, and the finance team confirms
-the payment in the console (`PAYMENTS_DRIVER=manual`). The sandbox driver used in development confirms payments
-instantly and is refused in production. A direct mobile money collection API replaces the manual step in Phase 2.
+**Money paid in the app.** When a driver pays a bill or an order in the app, the money reaches Okoa's collection
+account and is credited to the partner's account, so it first settles what they owe. Whatever is left is owed to the
+partner: the console lists payouts due, finance sends them and records the reference. Refunds (a declined order, a
+driver's fee when no mechanic came) are listed for finance to send, and the console records each one.
+
+**Collecting payments.** Payments go through a gateway chosen by configuration (`PAYMENTS_DRIVER`):
+
+- `mtn_momo` — MTN MoMo Collections: the payer gets a prompt on their phone and approves it with their PIN.
+- `manual` — no in-app payments: drivers pay partners in cash, the driver fee is switched off, and partners pay their
+  Okoa bill to the company's merchant code quoting their account reference; finance confirms it in the console.
+- `sandbox` — for development: approves at once (numbers ending in 000000 are declined) and is refused in production.
+
+Airtel Money and card payments are added as further gateways in Phase 2.
 
 Later revenue lines, once the network is dense: fleet accounts (monthly invoicing, breakdown reports), insurer
 roadside-assistance plans, and promoted listings in the shop (clearly labelled, never affecting the verified badge or

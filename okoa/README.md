@@ -2,14 +2,16 @@
 
 Roadside help for drivers, and a jobs app for the businesses that provide it.
 
-- **Okoa** (iOS, Android) — drivers request a mechanic, a tow truck or fuel delivery to where they are, see the price
-  up front, track the provider live, find verified garages, fuel stations, tyre services, auto electricians and parts
-  dealers nearby, and order spare parts or book car services from them.
-- **Okoa Partner** (iOS, Android) — mechanics, tow operators, fuel stations and other businesses sign up with their
-  phone number, upload documents for verification, set their prices, go online and receive nearby jobs, sell parts
-  and services through the shop, and pay their Okoa subscription and fees.
-- **Okoa Console** (web) — the team verifies partners, watches partners and requests on a live map, monitors requests
-  and shop orders, and runs partner billing.
+- **Okoa** (iOS, Android) — drivers request a mechanic, an auto electrician or a tow truck to where they are, or order
+  fuel from a station they choose, see the price up front and who is online nearby, track the provider live, pay in
+  the app or in cash, find verified garages, fuel stations, tyre services, auto electricians, parts dealers and
+  washing bays nearby, and order spare parts (fitted if they want) or book car services from them.
+- **Okoa Partner** (iOS, Android) — mechanics, tow operators, fuel stations, washing bays and other businesses sign up
+  with their phone number, upload documents for verification, set their prices (stations: pump prices and stock), go
+  online and receive nearby jobs, bill the driver in the app, sell parts and services through the shop, and pay their
+  Okoa subscription and fees.
+- **Okoa Console** (web) — the team verifies partners, watches partners and requests on a live map, monitors requests,
+  shop orders and payments made in the app, runs partner billing and records payouts and refunds.
 
 | Document                                                   | What it covers                                           |
 | ---------------------------------------------------------- | -------------------------------------------------------- |
@@ -85,21 +87,22 @@ each run.
 
 ### API (`services/api/.env`)
 
-| Variable                               | Notes                                                                                            |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                         | Postgres connection string. PostGIS must be available.                                           |
-| `JWT_SECRET`, `OTP_PEPPER`             | Long random secrets. Never reuse between environments.                                           |
-| `JWT_ISSUER`, `JWT_AUDIENCE`           | Claims every access token must carry. Defaults: `okoa-api`, `okoa-apps`.                         |
-| `PUBLIC_URL`                           | Public base URL of the API (used for local signed file URLs).                                    |
-| `CORS_ORIGINS`                         | Comma-separated console origins.                                                                 |
-| `SMS_DRIVER`, `AT_*`                   | `console` in development; `africastalking` in staging and production.                            |
-| `STORAGE_DRIVER`, `S3_*`               | `local` in development; `s3` (any S3-compatible bucket) elsewhere.                               |
-| `EXPO_PUSH_ACCESS_TOKEN`               | Optional, if enhanced push security is enabled on the Expo account.                              |
-| `DISPATCH_*`, `PROVIDER_STALE_SECONDS` | Dispatch tuning; defaults suit a city.                                                           |
-| `MIGRATE_ON_BOOT`                      | Run migrations when the server starts.                                                           |
-| `BILLING_*`                            | Partner subscription, service-fee percentages, free trial and grace period (see `.env.example`). |
-| `PAYMENTS_DRIVER`                      | `sandbox` in development (payments confirm instantly); `manual` elsewhere (finance confirms).    |
-| `PAYMENTS_MERCHANT_CODE`               | Mobile money merchant code shown to partners; required with `manual`.                            |
+| Variable                               | Notes                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                         | Postgres connection string. PostGIS must be available.                                                 |
+| `JWT_SECRET`, `OTP_PEPPER`             | Long random secrets. Never reuse between environments.                                                 |
+| `JWT_ISSUER`, `JWT_AUDIENCE`           | Claims every access token must carry. Defaults: `okoa-api`, `okoa-apps`.                               |
+| `PUBLIC_URL`                           | Public base URL of the API (used for local signed file URLs).                                          |
+| `CORS_ORIGINS`                         | Comma-separated console origins.                                                                       |
+| `SMS_DRIVER`, `AT_*`                   | `console` in development; `africastalking` in staging and production.                                  |
+| `STORAGE_DRIVER`, `S3_*`               | `local` in development; `s3` (any S3-compatible bucket) elsewhere.                                     |
+| `EXPO_PUSH_ACCESS_TOKEN`               | Optional, if enhanced push security is enabled on the Expo account.                                    |
+| `DISPATCH_*`, `PROVIDER_STALE_SECONDS` | Dispatch tuning; defaults suit a city.                                                                 |
+| `MIGRATE_ON_BOOT`                      | Run migrations when the server starts.                                                                 |
+| `BILLING_*`                            | Partner subscription, fee percentages, pairing fees, free trial and grace period (see `.env.example`). |
+| `PAYMENTS_DRIVER`                      | `sandbox` in development; `mtn_momo` for in-app mobile money; `manual` for cash-only drivers.          |
+| `PAYMENTS_MERCHANT_CODE`               | Mobile money merchant code shown to partners; required with `manual`.                                  |
+| `MOMO_*`                               | MTN MoMo Collections credentials and target environment; required with `mtn_momo`.                     |
 
 Production refuses to start with the console SMS driver, local file storage or sandbox payments.
 

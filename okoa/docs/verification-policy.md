@@ -17,6 +17,7 @@ are shown to staff, not to drivers.
 | Spare parts dealer | National ID, Profile photo, Trading licence, Business premises photo                            | Business registration, TIN                    |
 | Tyre service       | National ID, Profile photo, Trading licence                                                     | Business premises photo                       |
 | Auto electrician   | National ID, Profile photo, Trading licence                                                     | Trade certificate, Business premises photo    |
+| Car wash           | National ID, Profile photo, Trading licence, Business premises photo                            | Business registration, TIN                    |
 
 The list is defined in `packages/shared/src/providers.ts`; update this table when it changes.
 

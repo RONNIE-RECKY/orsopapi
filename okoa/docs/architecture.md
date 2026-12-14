@@ -63,8 +63,8 @@ which documents a tow operator needs updates the API, partner app and console to
 - **Drizzle ORM** over node-postgres; SQL migrations in `services/api/drizzle`.
 - **Modules:** `auth`, `me`, `providers` (partner profile, prices, documents, availability, jobs, catalogue, orders,
   billing), `requests` (driver side, pricing and dispatcher), `places` (nearby directory), `shop` (catalogue search and
-  orders), `billing` (ledger, subscriptions, payments), `uploads` (local signed storage for development), `admin`
-  (console).
+  orders), `billing` (ledger, subscriptions, payments, payouts), `payments` (mobile money gateways and in-app
+  payments), `uploads` (local signed storage for development), `admin` (console).
 
 ### Authentication
 
@@ -81,21 +81,22 @@ which documents a tow operator needs updates the API, partner app and console to
 
 ### Data model (main tables)
 
-| Table                                                       | Notes                                                                                                                                                                                                                            |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                                                     | Drivers and partner owners (one account can be both).                                                                                                                                                                            |
-| `providers`                                                 | Business profile, type, status, `location` and `live_location` (`geography(Point,4326)` with GiST indexes), online flag, rating aggregates, price list (`rates`), fuel prices, trial end, renewal date, `billing_overdue_since`. |
-| `provider_documents`                                        | One row per upload; older versions are marked `superseded`, never deleted.                                                                                                                                                       |
-| `service_requests`                                          | Pickup/drop-off points, vehicle snapshot, job type, pricing mode (`fixed` or `estimate`), price guide shown to the driver, locked quote, final amount, service fee, status timestamps.                                           |
-| `request_offers`                                            | One per provider per request, with expiry and the quote that provider would be paid; unique on (request, provider).                                                                                                              |
-| `request_events`                                            | Status history shown as the timeline in both apps.                                                                                                                                                                               |
-| `ratings`                                                   | One per completed request.                                                                                                                                                                                                       |
-| `catalog_items`                                             | Parts and services a business sells: kind, category, price, stock (optional), vehicle fit, duration, photo. Archived, never deleted.                                                                                             |
-| `orders`                                                    | Shop orders: line snapshot (name and price at the time), pickup or delivery, totals, status timestamps, service fee.                                                                                                             |
-| `billing_charges`                                           | Append-only ledger of subscriptions, service fees and adjustments (credits are negative). Unique per job, per order and per subscription month, so a fee is never charged twice.                                                 |
-| `billing_payments`                                          | Partner payments: mobile money (pending until matched), or recorded by finance; confirmed or failed with a note.                                                                                                                 |
-| `audit_logs`                                                | Every staff decision and document review, plus provider submissions.                                                                                                                                                             |
-| `sessions`, `otp_codes`, `push_tokens`, `staff`, `vehicles` | Supporting tables.                                                                                                                                                                                                               |
+| Table                                                       | Notes                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users`                                                     | Drivers and partner owners (one account can be both).                                                                                                                                                                                      |
+| `providers`                                                 | Business profile, type, status, `location` and `live_location` (`geography(Point,4326)` with GiST indexes), online flag, rating aggregates, price list (`rates`), fuel prices and stock, trial end, renewal date, `billing_overdue_since`. |
+| `provider_documents`                                        | One row per upload; older versions are marked `superseded`, never deleted.                                                                                                                                                                 |
+| `service_requests`                                          | Pickup/drop-off points, vehicle snapshot, job type, pricing mode (`fixed` or `estimate`), price guide shown to the driver, locked quote, bill (amount, method, paid at), final amount, partner and driver fees, status timestamps.         |
+| `request_offers`                                            | One per provider per request, with expiry and the quote that provider would be paid; unique on (request, provider).                                                                                                                        |
+| `request_events`                                            | Status history shown as the timeline in both apps.                                                                                                                                                                                         |
+| `ratings`                                                   | One per completed request.                                                                                                                                                                                                                 |
+| `catalog_items`                                             | Parts and services a business sells: kind, category, price, fitting price (parts), stock (optional), vehicle fit, duration, photo. Archived, never deleted.                                                                                |
+| `orders`                                                    | Shop orders: line snapshot (name, price and fitting at the time), pickup or delivery, payment method and paid at, totals, status timestamps, service fee.                                                                                  |
+| `billing_charges`                                           | Append-only ledger of subscriptions, service and pairing fees, collections, payouts and adjustments (credits are negative). Unique per job, per order and per subscription month, so a fee is never charged twice.                         |
+| `billing_payments`                                          | Partner payments: mobile money (pending until matched), or recorded by finance; confirmed or failed with a note.                                                                                                                           |
+| `mobile_payments`                                           | Every payment made through the app: purpose, amount, payer's number, gateway reference, status, refund reference.                                                                                                                          |
+| `audit_logs`                                                | Every staff decision and document review, plus provider submissions.                                                                                                                                                                       |
+| `sessions`, `otp_codes`, `push_tokens`, `staff`, `vehicles` | Supporting tables.                                                                                                                                                                                                                         |
 
 Concurrency rules are enforced by the database, not just the code: partial unique indexes guarantee a driver has at
 most one open request and a provider at most one assigned job, so two providers tapping _Accept_ at the same moment
@@ -104,17 +105,37 @@ cannot both win.
 ### Pricing
 
 Each partner keeps a price list (`rates`): call-out, jump start, new battery fitted, puncture repair, fit spare wheel,
-tow hook-up and rate per km, fuel delivery fee and shop delivery fee — only the ones that apply to its business type.
+tow hook-up and rate per km, fuel delivery base fee and rate per km, and shop delivery fee — only the ones that apply
+to its business type. Stations also keep pump prices (`fuel_prices`) and the fuels they are out of
+(`fuel_out_of_stock`).
 `packages/shared/src/pricing.ts` holds the job catalogue and the quoting rules used by the API and both apps:
 
 - A request has a **job** (`repair`, `jump_start`, `battery_replacement`, `puncture_repair`, `wheel_change`, `tow`,
-  `fuel_delivery`). Every job except `repair` is **fixed**; `repair` is an **estimate** (call-out only).
+  `fuel_delivery`). Every job except `repair` is **fixed**; `repair` is an **estimate**: the call-out fee is shown as a
+  guide and the price is agreed on site.
 - `quoteJob(job, rates, fuelPrices, context)` prices one partner's offer: tow = hook-up + per-km × road distance to the
-  drop-off (rounded up to UGX 500); fuel = litres × the station's pump price + delivery fee, with the fuel marked as goods.
+  drop-off (rounded up to UGX 500); fuel = litres × the station's pump price + base delivery fee + per-km × road
+  distance to the driver (rounded up to UGX 500), with the fuel marked as goods. Road distance is straight-line
+  distance × 1.3.
 - `POST /v1/requests/estimate` returns a **price guide**: the range of quotes from partners nearby who could take the
-  job, or typical prices when none have priced it.
-- Each offer stores the quote for that partner; accepting copies it onto the request, locking the price. Completing a
-  fixed job ignores any amount sent by the app and uses the locked price; completing a repair requires the agreed total.
+  job, or typical prices when none have priced it, how many of them are online and how far the nearest is, and the
+  driver's service fee for the job (zero unless it is a repair).
+- `GET /v1/requests/fuel-stations` lists stations nearby for a fuel and a number of litres, each with its full quote
+  or the reason it cannot take the order (offline, no delivery, out of stock, no price, too far). A fuel request names
+  the station (`providerId`) and is offered to that station only; if it declines or the offer lapses, the request
+  expires with "choose another station".
+- Each offer stores the quote for that partner; accepting copies it onto the request, locking the price.
+
+**Bills.** Once the provider has arrived they send the bill (`POST /v1/provider/jobs/:id/bill`): the locked price for a
+fixed job, the agreed amount for a repair. The driver pays it in the app (`POST /v1/requests/:id/pay` with
+`mobile_money`, which sends a prompt to their phone) or chooses cash, which the provider confirms
+(`POST /v1/provider/jobs/:id/cash`). A job cannot be completed until its bill is paid. The provider can change the
+amount until then; a new bill cancels nothing already paid.
+
+**Fees at pairing.** For a repair, `chargedAtPairing(job)` is true: accepting the offer charges the provider
+`BILLING_PAIRING_FEE` on their ledger and asks the driver for `BILLING_CUSTOMER_SERVICE_FEE` by mobile money, instead
+of a percentage at completion. The driver's fee is refunded if the request ends without anyone paired (it expires or
+the driver cancels while searching); it is kept once a provider has been paired.
 
 ### Dispatch
 
@@ -139,11 +160,15 @@ Defaults live in configuration: `DISPATCH_OFFER_TTL_SECONDS`, `DISPATCH_BATCH_SI
 
 `GET /v1/shop/items` searches active items from approved, unpaused businesses within a radius (word-by-word match on
 name, brand, vehicle fit, description and category), sorted by distance or price, and returns each with its business
-and distance. An order (`POST /v1/orders`) holds up to 10 lines from one business, snapshots names and prices, checks
-stock and — for delivery — the business's delivery fee and service radius. The business moves it through
-`placed → accepted → ready | out_for_delivery → completed` (or declines with a reason); the driver can cancel until it
-is ready. Completing decrements tracked stock and charges the order fee. A sweep cancels orders unanswered after 24
-hours. Every change is pushed as `order:updated` to both sides.
+and distance. An order (`POST /v1/orders`) holds up to 10 lines from one business, snapshots names and prices (and the
+fitting price for lines the shop should fit), checks stock and — for delivery — the business's delivery fee and
+service radius. It is paid in `cash` or by `mobile_money`. A mobile money order starts as `awaiting_payment`, the
+payment prompt is sent at once, and the shop does not see the order until it is paid (`POST /v1/orders/:id/pay`
+retries a failed payment). The business moves it through `placed → accepted → ready | out_for_delivery → completed`
+(or declines with a reason); the driver can cancel until it is ready. Completing decrements tracked stock and charges
+the order fee; a paid order also credits what was collected to the shop. A declined or cancelled paid order is
+refunded. A sweep drops orders not paid within 30 minutes and cancels orders unanswered after 24 hours. Every change is
+pushed as `order:updated` to both sides.
 
 ### Billing
 
@@ -153,15 +178,40 @@ Billing is a ledger: `billing_charges` and `billing_payments` are append-only an
   it ends.
 - **Subscriptions.** A sweep (every 10 minutes) charges each approved business for every month it has started since
   its last renewal. A unique index on (business, period start) makes this safe to run on several instances.
-- **Service fees.** Completing a job or an order adds a fee charge in the same transaction:
-  `BILLING_SERVICE_FEE_PERCENT` of the job amount less goods (fuel), or `BILLING_ORDER_FEE_PERCENT` of the order
-  subtotal, rounded to UGX 100.
+- **Service fees.** Completing a fixed job or an order adds a fee charge in the same transaction:
+  `BILLING_SERVICE_FEE_PERCENT` of the job amount less goods (fuel), or `BILLING_ORDER_FEE_PERCENT` of the items and
+  fitting, rounded to UGX 100. A repair is charged `BILLING_PAIRING_FEE` when it is accepted instead.
+- **Collections and payouts.** Money a driver pays in the app for a job or an order is credited to the partner as a
+  `collection` charge (negative), so it settles what they owe first. A negative balance is what Okoa owes the partner:
+  the console lists payouts due, and recording one adds a `payout` charge.
 - **Standing.** Payments settle the oldest charges first (credits apply immediately). If the oldest unpaid charge is
   older than `BILLING_GRACE_DAYS`, the business is marked overdue: it is taken offline, excluded from dispatch and the
   shop, and cannot go back online until it pays. Paying clears the flag at once.
-- **Payments.** `PAYMENTS_DRIVER=manual` records mobile money payments as pending for finance to confirm or reject in
-  the console; staff can also record cash or bank payments, and admins can post adjustments. Every staff action is
-  audited. `sandbox` (development only) confirms payments instantly.
+- **Partner payments.** With `PAYMENTS_DRIVER=manual`, a partner's mobile money payment is recorded as pending for
+  finance to confirm or reject in the console. With a gateway, it is a payment prompt like any other and is confirmed
+  when the gateway reports success. Staff can also record cash or bank payments, and admins can post adjustments.
+  Every staff action is audited.
+
+### Payments in the app
+
+`mobile_payments` holds every payment a driver or partner makes through the app: the purpose (`service_fee`, `job`,
+`order`, `partner_billing`), the amount, the number it was requested from, the gateway's reference and the status
+(`pending → successful | failed`, then `refund_due → refunded` when money has to go back).
+
+`PaymentService` asks the configured gateway (`modules/payments/gateway.ts`) for the money and, every 4 seconds, polls
+pending payments until the gateway reports an outcome or `PAYMENTS_TIMEOUT_MINUTES` passes. Each purpose registers a
+handler that runs once the outcome is known: the request or order is updated and both sides are told over the socket.
+A payment that succeeds after its subject no longer needs it (the order was cancelled meanwhile) is marked
+`refund_due`. Gateways:
+
+- `MtnMomoGateway` — MTN MoMo Collections (`requesttopay`), with an API user, key and subscription key from the MoMo
+  developer portal. Network errors and 5xx responses are treated as "try again", never as a decline.
+- `SandboxGateway` — development and tests: approves at once, declines numbers ending in 000000, refunds instantly.
+- No gateway (`manual`) — in-app payments are refused with `payments_unavailable`; drivers pay in cash and the driver
+  service fee is zero.
+
+Refunds are not sent automatically: the console lists payments marked `refund_due`, finance sends the money from the
+collection account and records the reference.
 
 ### Realtime
 
@@ -193,7 +243,8 @@ A static single-page app (Vite build) that talks to the same API with staff toke
 `sessionStorage` (closing the tab ends the session) and the access token in memory. Document previews load through
 short-lived signed URLs. Pages load on first visit; the live map uses Leaflet with a configurable tile server
 (`VITE_MAP_TILE_URL`, OpenStreetMap by default — use a commercial or self-hosted tile service in production) and polls
-`GET /v1/admin/live` every 10 seconds for online partners (last reported position) and open requests.
+`GET /v1/admin/live` every 10 seconds for online partners (last reported position) and open requests. The payments page
+lists every in-app payment and records refunds; billing lists payouts due and records them.
 
 ## Security checklist
 

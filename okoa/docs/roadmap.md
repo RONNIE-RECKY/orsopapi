@@ -2,13 +2,13 @@
 
 ## Where we are (foundation — done)
 
-| Area        | Status                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Driver app  | Phone sign-in, home map, mechanic / tow / fuel requests with partner prices shown up front (fixed jobs) or the call-out fee (repairs), live tracking, call & WhatsApp, rating, history, vehicles, trusted-places directory with prices and directions, parts and car-services shop with ordering and order tracking.                                                                     |
-| Partner app | Phone sign-in, guided business setup, map pin, services, price list, document upload (camera, gallery, PDF), verification status with reasons, online switch, job offers with countdown and the price to be paid, live job screen with navigation and status steps, earnings, background location, shop catalogue with photos and stock, order inbox, billing with mobile money payment. |
-| Console     | Staff sign-in, overview, verification queue, document review with send-back reasons, approve / request changes / reject / suspend / reinstate, audit history, providers, requests and shop orders, live map, billing (payments to match, partner balances, adjustments).                                                                                                                 |
-| API         | Auth (JWT with pinned algorithm, issuer and audience), partner onboarding, partner pricing and quotes, dispatch with batching and radius widening, shop and orders, billing ledger with subscriptions, fees and overdue pausing, realtime updates, push, storage, admin endpoints. 38 integration tests + 39 unit tests.                                                                 |
-| Engineering | Monorepo, shared domain package, CI (format, typecheck, tests, builds), local Postgres/PostGIS via Docker.                                                                                                                                                                                                                                                                               |
+| Area        | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Driver app  | Phone sign-in, home map, mechanic / auto electrician / tow requests with partner prices shown up front (fixed jobs) or the call-out fee (repairs) and who is online nearby, fuel ordered from a chosen station at its pump price, live tracking, call & WhatsApp, bills paid by mobile money or cash, rating, history, vehicles, trusted-places directory (including washing bays) with prices and directions, parts and car-services shop with fitting, in-app payment and order tracking.    |
+| Partner app | Phone sign-in, guided business setup, map pin, services, price list, document upload (camera, gallery, PDF), verification status with reasons, online switch, job offers with countdown and the price to be paid, live job screen with navigation, status steps and the bill, cash confirmation, pump prices and fuel stock, earnings, background location, shop catalogue with photos, stock and fitting prices, order inbox, billing with mobile money payment and money collected for them. |
+| Console     | Staff sign-in, overview, verification queue, document review with send-back reasons, approve / request changes / reject / suspend / reinstate, audit history, providers, requests and shop orders, live map, payments made in the app with refunds, billing (payments to match, partner balances, payouts, adjustments).                                                                                                                                                                       |
+| API         | Auth (JWT with pinned algorithm, issuer and audience), partner onboarding, partner pricing and quotes, dispatch with batching and radius widening, fuel station choice, bills and in-app payments (sandbox and MTN MoMo gateways), shop and orders, billing ledger with subscriptions, fees, pairing fees, collections, payouts and overdue pausing, realtime updates, push, storage, admin endpoints. 54 integration tests + 44 unit tests.                                                   |
+| Engineering | Monorepo, shared domain package, CI (format, typecheck, tests, builds), local Postgres/PostGIS via Docker.                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Phase 1 — Pilot readiness (weeks 1–6)
 
@@ -51,13 +51,18 @@ accept time under 2 minutes; no crash-free-session rate below 99.5%.
 Goal: real drivers, real breakdowns, limited marketing.
 
 - [ ] Field onboarding drive to 150 verified partners across all five divisions, including 20+ tow trucks.
-- [ ] Partner billing through the MTN MoMo and Airtel Money collection APIs (replacing manual matching), receipts and
-      monthly statements.
+- [ ] MTN MoMo Collections tested end to end against the MoMo sandbox and then production (the adapter is written
+      but has only been tested against recorded responses); Airtel Money as a second gateway; receipts and monthly
+      statements.
+- [ ] Refunds and payouts sent through the MoMo Disbursements API instead of by finance by hand; a payout schedule
+      (e.g. daily) instead of payouts recorded one by one.
 - [ ] In-app chat between driver and provider (calls and WhatsApp already work).
-- [ ] Driver photo of the problem attached to a request; the mechanic sends the repair quote in the app after
-      diagnosis and the driver accepts it there.
+- [ ] Driver photo of the problem attached to a request; an itemised repair bill (parts and labour) instead of one
+      amount.
 - [ ] Provider earnings statements and weekly payout history.
-- [ ] Console: request detail page, manual re-dispatch, complaint handling and refunds, partner notes.
+- [ ] Console: request detail page, manual re-dispatch, complaint handling, partner notes.
+- [ ] Tell the driver app whether in-app payments are switched on, so it hides the option instead of reporting it as
+      unavailable when chosen.
 - [ ] Analytics dashboards for the metrics in the strategy document.
 - [ ] App Store and Google Play public release of both apps.
 
