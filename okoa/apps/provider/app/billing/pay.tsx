@@ -13,10 +13,11 @@ import {
   useAuth,
 } from '@okoa/mobile';
 import { formatMoney, formatPhone, type BillingSummaryDTO } from '@okoa/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
-import { useBilling, usePay, useProviderProfile } from '@/api';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { keys, useBilling, usePay, usePayment, useProviderProfile } from '@/api';
 
 const MIN_PAYMENT = 500;
 
@@ -37,6 +38,7 @@ function PayForm({ summary }: { summary: BillingSummaryDTO }) {
   const [phone, setPhone] = useState(formatPhone(provider?.contactPhone ?? userPhone));
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [paymentId, setPaymentId] = useState<string | null>(null);
 
   const valid = Boolean(amount && amount >= MIN_PAYMENT && phone.replace(/\D/g, '').length >= 9);
 
@@ -44,13 +46,16 @@ function PayForm({ summary }: { summary: BillingSummaryDTO }) {
     if (!amount) return;
     setError(null);
     try {
-      await pay.mutateAsync({ amount, phone });
+      const result = await pay.mutateAsync({ amount, phone });
       if (manual) setSent(true);
-      else router.back();
+      else if (result.payment?.status === 'successful') router.back();
+      else if (result.payment) setPaymentId(result.payment.id);
     } catch (err) {
       setError(errorMessage(err));
     }
   }
+
+  if (paymentId) return <Approving id={paymentId} onRetry={() => setPaymentId(null)} />;
 
   if (sent) {
     return (
@@ -99,11 +104,17 @@ function PayForm({ summary }: { summary: BillingSummaryDTO }) {
             text="Then fill in the amount and number below and tap the button."
           />
         </Card>
-      ) : (
+      ) : instructions.mode === 'sandbox' ? (
         <Notice
           tone="info"
           title="Test payments"
           body="This build uses a sandbox: payments are confirmed straight away and no money is moved."
+        />
+      ) : (
+        <Notice
+          tone="info"
+          title="Approve on your phone"
+          body="We send a payment request to the number below. Enter your mobile money PIN to approve it."
         />
       )}
 
@@ -117,6 +128,51 @@ function PayForm({ summary }: { summary: BillingSummaryDTO }) {
       />
 
       {error ? <Notice tone="danger" title={error} /> : null}
+    </Screen>
+  );
+}
+
+/** Waits for the partner to approve the request on their phone. */
+function Approving({ id, onRetry }: { id: string; onRetry: () => void }) {
+  const qc = useQueryClient();
+  const { data: payment } = usePayment(id);
+  const settled = payment && payment.status !== 'pending';
+
+  useEffect(() => {
+    if (!settled) return;
+    void qc.invalidateQueries({ queryKey: keys.billing });
+    void qc.invalidateQueries({ queryKey: keys.profile });
+  }, [settled, qc]);
+
+  if (payment?.status === 'successful') {
+    return (
+      <Screen footer={<Button title="Done" onPress={() => router.back()} />} contentStyle={{ gap: space.xl }}>
+        <Notice
+          tone="success"
+          title={`${formatMoney(payment.amount, payment.currency)} received`}
+          body={`Reference ${payment.reference}. Your balance has been updated.`}
+        />
+      </Screen>
+    );
+  }
+  if (payment?.status === 'failed') {
+    return (
+      <Screen footer={<Button title="Try again" onPress={onRetry} />} contentStyle={{ gap: space.xl }}>
+        <Notice tone="danger" title="The payment did not go through" body={payment.failureReason} />
+      </Screen>
+    );
+  }
+  return (
+    <Screen contentStyle={{ gap: space.xl, alignItems: 'center', paddingTop: space.xxxl }}>
+      <ActivityIndicator size="large" color={colors.brand} />
+      <Text variant="heading" align="center">
+        Approve the payment on your phone
+      </Text>
+      <Text color={colors.muted} align="center">
+        {payment
+          ? `A request for ${formatMoney(payment.amount, payment.currency)} was sent to ${formatPhone(payment.phone)}. Enter your PIN to approve it.`
+          : 'Sending the request…'}
+      </Text>
     </Screen>
   );
 }

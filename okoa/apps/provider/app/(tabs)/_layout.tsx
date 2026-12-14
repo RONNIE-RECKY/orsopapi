@@ -1,4 +1,5 @@
 import { colors, Icon, type IconName } from '@okoa/mobile';
+import { PROVIDER_TYPE_CONFIG } from '@okoa/shared';
 import { Tabs } from 'expo-router';
 import type { ColorValue } from 'react-native';
 import { useOrders, useProviderProfile } from '@/api';
@@ -13,8 +14,8 @@ export default function TabsLayout() {
   const { data: provider } = useProviderProfile();
   const orders = useOrders('open');
   const newOrders = orders.data?.filter((o) => o.status === 'placed').length ?? 0;
-  // Parts shops sell through the catalogue only, so they have no call-out jobs.
-  const takesJobs = provider?.type !== 'spare_parts';
+  // Parts shops and washing bays sell through the catalogue only, so they have no call-out jobs.
+  const takesJobs = provider ? PROVIDER_TYPE_CONFIG[provider.type].dispatchable : true;
 
   return (
     <Tabs

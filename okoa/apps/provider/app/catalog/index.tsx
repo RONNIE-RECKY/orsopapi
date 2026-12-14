@@ -97,6 +97,11 @@ function ItemRow({ item }: { item: CatalogItemDTO }) {
           </Text>
           <Row gap={space.sm} style={{ marginTop: space.xs }}>
             <Text variant="bodyStrong">{formatMoney(item.price, item.currency)}</Text>
+            {item.fittingPrice !== null ? (
+              <Text variant="caption" color={colors.muted}>
+                + {formatMoney(item.fittingPrice, item.currency)} fitting
+              </Text>
+            ) : null}
             {!item.isActive ? (
               <Pill label="Hidden" />
             ) : !item.inStock ? (

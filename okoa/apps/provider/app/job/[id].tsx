@@ -13,6 +13,7 @@ import {
   openDirections,
   openWhatsApp,
   Pill,
+  PriceLines,
   radius,
   Row,
   shadow,
@@ -46,7 +47,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { keys, useAdvanceJob, useCancelJob, useJob } from '@/api';
+import { keys, useAdvanceJob, useCancelJob, useConfirmCash, useJob, useSendBill } from '@/api';
 import { ActionSheet } from '@/components/ActionSheet';
 import { JOB_STATUS_TONE } from '@/components/JobCard';
 import { QuoteBox } from '@/components/OfferCard';
@@ -215,21 +216,18 @@ function NextStep({ job }: { job: ServiceRequestDTO }) {
   const advance = useAdvanceJob(job.id);
   const next = nextProviderStatus(job.status) as Step | null;
   const label = providerActionLabel(job.status, job.service);
-  const quote = job.quote;
-  // Repairs are charged at whatever was agreed after diagnosis; fixed jobs at the locked price.
-  const agreed = quote?.mode !== 'fixed';
-  const [amount, setAmount] = useState<number | undefined>(quote?.amount);
   const [error, setError] = useState<string | null>(null);
   if (!next || !label) return null;
 
+  const billable = job.status === 'arrived' || job.status === 'in_progress';
   const finishing = next === 'completed';
-  const amountValid = !finishing || !agreed || (amount !== undefined && amount > 0);
+  const paid = !!job.bill?.paidAt;
 
   async function go() {
     if (!next) return;
     setError(null);
     try {
-      await advance.mutateAsync(finishing && agreed ? { status: next, finalAmount: amount } : { status: next });
+      await advance.mutateAsync(next);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -237,48 +235,167 @@ function NextStep({ job }: { job: ServiceRequestDTO }) {
 
   return (
     <View style={{ gap: space.md }}>
-      {finishing && agreed ? (
-        <Card style={{ gap: space.md }}>
-          <Text variant="heading">Total agreed with the customer</Text>
-          <AmountField
-            value={amount}
-            onChange={setAmount}
-            currency={job.currency}
-            hint={
-              quote
-                ? `Include your call-out of ${formatMoney(quote.amount, quote.currency)} and the repair you agreed.`
-                : 'What the customer paid you for this job.'
-            }
-          />
-        </Card>
-      ) : null}
-      {finishing && !agreed && quote ? (
+      {billable ? <BillCard job={job} /> : null}
+      {error ? <Notice tone="danger" title={error} /> : null}
+      <Button
+        title={label}
+        onPress={go}
+        loading={advance.isPending}
+        disabled={finishing && !paid}
+        variant={billable && !paid && !finishing ? 'secondary' : 'primary'}
+      />
+      {finishing && !paid ? (
         <Text variant="caption" color={colors.muted} align="center">
-          The customer pays you {formatMoney(quote.amount, quote.currency)}, the price you accepted.
+          You can complete the job once the customer has paid.
         </Text>
       ) : null}
-      {error ? <Notice tone="danger" title={error} /> : null}
-      <Button title={label} onPress={go} loading={advance.isPending} disabled={!amountValid} />
     </View>
   );
 }
 
+/**
+ * Billing the customer on site. Fixed-price jobs are billed at the price the
+ * provider accepted; repairs at whatever was agreed after diagnosis. The bill
+ * can be corrected until the customer pays.
+ */
+function BillCard({ job }: { job: ServiceRequestDTO }) {
+  const send = useSendBill(job.id);
+  const cash = useConfirmCash(job.id);
+  const quote = job.quote;
+  const fixed = quote?.mode === 'fixed';
+  const bill = job.bill;
+  const [editing, setEditing] = useState(!bill);
+  const [amount, setAmount] = useState<number | undefined>(bill?.amount);
+  const [error, setError] = useState<string | null>(null);
+
+  async function sendBill() {
+    setError(null);
+    try {
+      await send.mutateAsync(fixed ? undefined : amount);
+      setEditing(false);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function cashReceived() {
+    setError(null);
+    try {
+      await cash.mutateAsync();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  if (bill?.paidAt) {
+    const inApp = bill.method === 'mobile_money';
+    return (
+      <Notice
+        tone="success"
+        title={`${inApp ? 'Paid in the app' : 'Paid in cash'}, ${formatMoney(bill.amount, job.currency)}`}
+        body={inApp ? 'Okoa holds the money and pays it to you with your next payout.' : 'You can complete the job.'}
+      />
+    );
+  }
+
+  if (!bill || editing) {
+    return (
+      <Card style={{ gap: space.md }}>
+        <View style={{ gap: 2 }}>
+          <Text variant="heading">{bill ? 'Change the bill' : 'Bill the customer'}</Text>
+          <Text variant="caption" color={colors.muted}>
+            {fixed
+              ? 'Your fixed price. The customer pays it in the app or in cash.'
+              : quote
+                ? `Agree the price after diagnosing the fault, including your call-out of ${formatMoney(quote.amount, quote.currency)}. The customer pays in the app or in cash.`
+                : 'Enter the price you agreed with the customer.'}
+          </Text>
+        </View>
+        {fixed && quote ? (
+          <PriceLines lines={quote.lines} currency={quote.currency} />
+        ) : (
+          <AmountField label="Agreed price" value={amount} onChange={setAmount} currency={job.currency} />
+        )}
+        {error ? <Notice tone="danger" title={error} /> : null}
+        <Row gap={space.sm}>
+          {bill ? (
+            <Button title="Keep" variant="secondary" size="md" style={{ flex: 1 }} onPress={() => setEditing(false)} />
+          ) : null}
+          <Button
+            title={fixed && quote ? `Send bill for ${formatMoney(quote.amount, quote.currency)}` : 'Send bill'}
+            icon="receipt-outline"
+            variant="dark"
+            size="md"
+            style={{ flex: 2 }}
+            loading={send.isPending}
+            disabled={!fixed && (amount === undefined || amount < 0)}
+            onPress={() => void sendBill()}
+          />
+        </Row>
+      </Card>
+    );
+  }
+
+  const payment = bill.payment;
+  const approving = payment?.status === 'pending';
+  let status: { tone: 'info' | 'warning'; text: string };
+  if (approving) status = { tone: 'info', text: 'The customer is approving the payment on their phone.' };
+  else if (bill.method === 'cash') status = { tone: 'info', text: 'The customer is paying you in cash.' };
+  else if (payment?.status === 'failed') {
+    status = { tone: 'warning', text: `Their payment did not go through. ${payment.failureReason ?? ''}`.trim() };
+  } else status = { tone: 'info', text: 'Waiting for the customer to pay in the app or in cash.' };
+
+  return (
+    <Card style={{ gap: space.md }}>
+      <Row justify="space-between" align="flex-end">
+        <View style={{ gap: 2 }}>
+          <Text variant="micro" color={colors.muted}>
+            BILL SENT
+          </Text>
+          <Text variant="title">{formatMoney(bill.amount, job.currency)}</Text>
+        </View>
+        {approving ? <ActivityIndicator color={colors.brand} /> : null}
+      </Row>
+      <Notice tone={status.tone} title={status.text} />
+      {error ? <Notice tone="danger" title={error} /> : null}
+      <Button
+        title="I’ve received the cash"
+        icon="cash-outline"
+        size="md"
+        loading={cash.isPending}
+        disabled={approving}
+        onPress={() => void cashReceived()}
+      />
+      {!fixed && !approving ? (
+        <Button title="Change the amount" variant="ghost" size="md" onPress={() => setEditing(true)} />
+      ) : null}
+    </Card>
+  );
+}
+
 function Summary({ job }: { job: ServiceRequestDTO }) {
+  const inApp = job.bill?.method === 'mobile_money';
+  const pairing = JOB_TYPE_CONFIG[job.job].pricing === 'estimate';
   return (
     <Card style={{ gap: space.md }}>
       <Row justify="space-between">
-        <Text color={colors.muted}>Amount paid</Text>
+        <Text color={colors.muted}>{inApp ? 'Paid in the app' : 'Paid in cash'}</Text>
         <Text variant="title">{formatMoney(job.finalAmount ?? 0, job.currency)}</Text>
       </Row>
       {job.serviceFee ? (
         <Row justify="space-between" gap={space.md}>
           <Text variant="caption" color={colors.muted} style={{ flex: 1 }}>
-            Okoa service fee, added to your account
+            {pairing ? 'Okoa pairing fee, added to your account' : 'Okoa service fee, added to your account'}
           </Text>
           <Text variant="caption" color={colors.inkSoft}>
             {formatMoney(job.serviceFee, job.currency)}
           </Text>
         </Row>
+      ) : null}
+      {inApp ? (
+        <Text variant="caption" color={colors.muted}>
+          Okoa collected this for you. It is paid out to you, less fees, from your Okoa account.
+        </Text>
       ) : null}
       <Divider />
       {job.rating ? (
@@ -315,6 +432,12 @@ function Details({ job }: { job: ServiceRequestDTO }) {
       job.quote.mode === 'fixed'
         ? `${formatMoney(job.quote.amount, job.quote.currency)}, fixed`
         : `Call-out ${formatMoney(job.quote.amount, job.quote.currency)}, repair agreed on site`,
+    ]);
+  }
+  if (job.serviceFee && job.status !== 'completed' && JOB_TYPE_CONFIG[job.job].pricing === 'estimate') {
+    rows.push([
+      'Okoa fee',
+      `${formatMoney(job.serviceFee, job.currency)} pairing fee, added to your account. No fee on the repair price.`,
     ]);
   }
 

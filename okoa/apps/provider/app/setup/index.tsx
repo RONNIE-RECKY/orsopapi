@@ -104,7 +104,7 @@ function Progress({ provider }: { provider: ProviderProfileDTO }) {
   const needsFixing = provider.requirements.filter((r) => r.status === 'rejected').length;
   const detailsDone = Boolean(provider.location && provider.address && provider.contactPhone);
   const docsDone = uploaded === required.length && needsFixing === 0;
-  const pricesDone = provider.type === 'spare_parts' || provider.pricedJobs.length > 0;
+  const pricesDone = !cfg.dispatchable || provider.pricedJobs.length > 0;
 
   async function send() {
     setError(null);
@@ -150,7 +150,7 @@ function Progress({ provider }: { provider: ProviderProfileDTO }) {
           subtitle={
             provider.pricedJobs.length
               ? provider.pricedJobs.map((j) => JOB_TYPE_CONFIG[j].label).join(', ')
-              : provider.type === 'spare_parts'
+              : !cfg.dispatchable
                 ? 'Delivery fee for shop orders'
                 : 'What you charge customers. Needed before you can go online.'
           }

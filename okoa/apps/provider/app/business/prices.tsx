@@ -29,7 +29,7 @@ import {
 } from '@okoa/shared';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { useBilling, useProviderProfile, useUpdateProvider } from '@/api';
 
 const FUEL_LABEL: Record<FuelType, string> = { petrol: 'Petrol', diesel: 'Diesel' };
@@ -49,6 +49,7 @@ function PriceForm({ provider }: { provider: ProviderProfileDTO }) {
 
   const [rates, setRates] = useState<RateCard>(provider.rates);
   const [fuel, setFuel] = useState<FuelPrices>(provider.fuelPrices ?? {});
+  const [outOfStock, setOutOfStock] = useState<FuelType[]>(provider.fuelOutOfStock);
   const [error, setError] = useState<string | null>(null);
 
   const priced = useMemo(() => jobsPricedBy(provider.type, rates, fuel), [provider.type, rates, fuel]);
@@ -65,7 +66,12 @@ function PriceForm({ provider }: { provider: ProviderProfileDTO }) {
     try {
       await update.mutateAsync({
         rates: patch,
-        ...(isStation ? { fuelPrices: { petrol: fuel.petrol || undefined, diesel: fuel.diesel || undefined } } : {}),
+        ...(isStation
+          ? {
+              fuelPrices: { petrol: fuel.petrol || undefined, diesel: fuel.diesel || undefined },
+              fuelOutOfStock: outOfStock,
+            }
+          : {}),
       });
       if (router.canGoBack()) router.back();
     } catch (err) {
@@ -93,7 +99,7 @@ function PriceForm({ provider }: { provider: ProviderProfileDTO }) {
           <View style={{ gap: 2 }}>
             <Text variant="bodyStrong">Pump prices</Text>
             <Text variant="caption" color={colors.muted}>
-              Per litre. Used for fuel deliveries and shown to drivers nearby.
+              Per litre. Drivers see them when they choose a station to deliver fuel.
             </Text>
           </View>
           <Row gap={space.md} align="flex-start">
@@ -109,6 +115,29 @@ function PriceForm({ provider }: { provider: ProviderProfileDTO }) {
               </View>
             ))}
           </Row>
+          {FUEL_TYPES.filter((type) => fuel[type]).map((type) => {
+            const inStock = !outOfStock.includes(type);
+            return (
+              <Row key={type} justify="space-between" gap={space.lg}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="bodyStrong">{FUEL_LABEL[type]} in stock</Text>
+                  <Text variant="caption" color={colors.muted}>
+                    {inStock ? 'Drivers can order it.' : 'Hidden from drivers until you switch it back on.'}
+                  </Text>
+                </View>
+                <Switch
+                  value={inStock}
+                  disabled={!editable}
+                  onValueChange={(on) =>
+                    setOutOfStock((list) => (on ? list.filter((t) => t !== type) : [...list, type]))
+                  }
+                  trackColor={{ true: colors.success, false: colors.lineStrong }}
+                  thumbColor="#fff"
+                  accessibilityLabel={`${FUEL_LABEL[type]} in stock`}
+                />
+              </Row>
+            );
+          })}
         </Card>
       ) : null}
 
@@ -147,7 +176,9 @@ function PriceForm({ provider }: { provider: ProviderProfileDTO }) {
           <Text variant="caption" color={colors.muted}>
             {provider.type === 'spare_parts'
               ? 'Spare parts shops sell through the shop catalogue rather than call-outs.'
-              : 'Add at least one price to start receiving jobs.'}
+              : provider.type === 'car_wash'
+                ? 'Washing bays list their washes in the shop catalogue, where drivers nearby can book them.'
+                : 'Add at least one price to start receiving jobs.'}
           </Text>
         )}
       </View>
@@ -156,14 +187,18 @@ function PriceForm({ provider }: { provider: ProviderProfileDTO }) {
         <Notice
           tone="info"
           title="Breakdowns are priced on site"
-          body="When nobody knows the fault yet, the customer sees your call-out fee. Agree the repair with them after diagnosis and enter the final amount when you finish."
+          body={`When nobody knows the fault yet, the customer sees your call-out fee. Diagnose it, agree the price with them and send the bill from the job screen. ${
+            fee
+              ? `Okoa charges a ${formatMoney(fee.pairingFee, fee.currency)} pairing fee when you accept, and nothing on the repair.`
+              : ''
+          }`.trim()}
         />
       ) : null}
 
       {fee ? (
         <Text variant="caption" color={colors.muted}>
-          Okoa keeps a {fee.serviceFeePercent}% service fee on each completed job and {fee.orderFeePercent}% on shop
-          orders. Fuel itself is not charged a fee, only your delivery fee.
+          Okoa keeps a {fee.serviceFeePercent}% service fee on each completed fixed-price job and {fee.orderFeePercent}%
+          on shop orders. Fuel itself is not charged a fee, only your delivery fee.
         </Text>
       ) : null}
 

@@ -97,15 +97,23 @@ export default function OrderScreen() {
         <PriceLines
           currency={order.currency}
           lines={[
-            ...order.lines.map((l) => ({
-              label: l.quantity > 1 ? `${l.name} × ${l.quantity}` : l.name,
-              amount: l.total,
-            })),
+            ...order.lines.flatMap((l) => {
+              const item = {
+                label: l.quantity > 1 ? `${l.name} × ${l.quantity}` : l.name,
+                amount: l.unitPrice * l.quantity,
+              };
+              return l.fitting ? [item, { label: `Fitting, ${l.name}`, amount: l.fitting * l.quantity }] : [item];
+            }),
             ...(order.deliveryFee ? [{ label: 'Delivery', amount: order.deliveryFee }] : []),
           ]}
           total={order.total}
-          totalLabel="Customer pays you"
+          totalLabel={order.paidAt ? 'Paid in the app' : 'Customer pays you'}
         />
+        {order.paidAt ? (
+          <Text variant="caption" color={colors.muted}>
+            Okoa holds this payment and pays it out to you, less fees, once the order is completed.
+          </Text>
+        ) : null}
         {order.serviceFee ? (
           <>
             <Divider />
@@ -182,6 +190,9 @@ function Details({ order }: { order: OrderDTO }) {
   if (order.vehicle) {
     rows.push(['Vehicle', `${order.vehicle.make} ${order.vehicle.model} · ${order.vehicle.plate}`]);
   }
+  const fitted = order.lines.filter((l) => l.fitting !== null).map((l) => l.name);
+  if (fitted.length) rows.push(['Fitting', `Fit ${fitted.join(', ')} for the customer`]);
+  rows.push(['Payment', order.paidAt ? 'Paid in the app' : 'Cash on collection or delivery']);
   if (order.notes) rows.push(['Notes', order.notes]);
   if (order.completedAt) rows.push(['Completed', `${formatDate(order.completedAt)}, ${formatTime(order.completedAt)}`]);
 
@@ -244,7 +255,7 @@ function Actions({ order }: { order: OrderDTO }) {
       <ActionSheet
         visible={declining}
         title="Why are you declining?"
-        message="The customer sees this reason."
+        message={order.paidAt ? 'The customer sees this reason and is refunded.' : 'The customer sees this reason.'}
         options={DECLINE_REASONS.map((reason) => ({
           label: reason,
           icon: 'close-circle-outline' as const,

@@ -1,10 +1,12 @@
 import { api, uploadToSignedUrl, useAuth } from '@okoa/mobile';
 import type {
+  BillingPayResultDTO,
   BillingSummaryDTO,
   CatalogItemDTO,
   CatalogItemInput,
   DocumentType,
   LatLng,
+  MobilePaymentDTO,
   OfferDTO,
   OrderDTO,
   OrderStatusInput,
@@ -28,6 +30,7 @@ export const keys = {
   orders: (scope: 'open' | 'history') => ['orders', scope] as const,
   order: (id: string) => ['order', id] as const,
   billing: ['provider', 'billing'] as const,
+  payment: (id: string) => ['payment', id] as const,
 };
 
 /* ---------- Business profile ---------- */
@@ -179,8 +182,26 @@ function onJobChanged(qc: QueryClient) {
 export function useAdvanceJob(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { status: 'en_route' | 'arrived' | 'in_progress' | 'completed'; finalAmount?: number }) =>
-      api.post<ServiceRequestDTO>(`/v1/provider/jobs/${id}/status`, input),
+    mutationFn: (status: 'en_route' | 'arrived' | 'in_progress' | 'completed') =>
+      api.post<ServiceRequestDTO>(`/v1/provider/jobs/${id}/status`, { status }),
+    onSuccess: onJobChanged(qc),
+  });
+}
+
+/** Sends the customer what they owe. Fixed-price jobs ignore the amount. */
+export function useSendBill(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (amount?: number) =>
+      api.post<ServiceRequestDTO>(`/v1/provider/jobs/${id}/bill`, amount === undefined ? {} : { amount }),
+    onSuccess: onJobChanged(qc),
+  });
+}
+
+export function useConfirmCash(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<ServiceRequestDTO>(`/v1/provider/jobs/${id}/cash`),
     onSuccess: onJobChanged(qc),
   });
 }
@@ -275,10 +296,20 @@ export function usePay() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { amount: number; phone: string }) =>
-      api.post<BillingSummaryDTO>('/v1/provider/billing/pay', input),
-    onSuccess: (summary) => {
-      qc.setQueryData(keys.billing, summary);
+      api.post<BillingPayResultDTO>('/v1/provider/billing/pay', input),
+    onSuccess: ({ billing }) => {
+      qc.setQueryData(keys.billing, billing);
       void qc.invalidateQueries({ queryKey: keys.profile });
     },
+  });
+}
+
+/** Follows a mobile money payment until the payer approves or declines it. */
+export function usePayment(id: string | null) {
+  return useQuery({
+    queryKey: keys.payment(id ?? ''),
+    enabled: !!id,
+    queryFn: () => api.get<MobilePaymentDTO>(`/v1/payments/${id}`),
+    refetchInterval: (query) => (query.state.data?.status === 'pending' ? 3_000 : false),
   });
 }

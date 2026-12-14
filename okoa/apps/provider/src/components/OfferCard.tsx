@@ -87,6 +87,13 @@ export function OfferCard({
 
       <QuoteBox quote={offer.quote} />
 
+      {offer.pairingFee ? (
+        <Text variant="caption" color={colors.muted}>
+          Accepting adds Okoa’s {formatMoney(offer.pairingFee, offer.quote.currency)} pairing fee to your account. There
+          is no fee on the repair price you agree.
+        </Text>
+      ) : null}
+
       <Row gap={space.sm}>
         <Button title="Decline" variant="secondary" size="md" style={{ flex: 1 }} onPress={onDecline} />
         <Button title="Accept job" size="md" style={{ flex: 2 }} onPress={onAccept} loading={accepting} />
@@ -114,8 +121,8 @@ export function QuoteBox({ quote, locked }: { quote: Quote; locked?: boolean }) 
       {fixed && quote.lines.length > 1 ? <PriceLines lines={quote.lines} currency={quote.currency} /> : null}
       <Text variant="caption" color={colors.muted}>
         {fixed
-          ? 'From your price list. The customer was shown this price and pays you directly.'
-          : 'Diagnose the fault, then agree the repair price with the customer before you start.'}
+          ? 'From your price list. The customer was shown this price and pays it in the app or in cash.'
+          : 'Diagnose the fault, agree the price with the customer, then send them the bill from the job screen.'}
       </Text>
     </View>
   );

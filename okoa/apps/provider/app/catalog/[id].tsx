@@ -68,6 +68,7 @@ function ItemForm({ item, providerType }: { item: CatalogItemDTO | null; provide
   const [brand, setBrand] = useState(item?.brand ?? '');
   const [condition, setCondition] = useState<PartCondition>(item?.condition ?? 'new');
   const [price, setPrice] = useState<number | undefined>(item?.price);
+  const [fittingPrice, setFittingPrice] = useState<number | undefined>(item?.fittingPrice ?? undefined);
   const [stock, setStock] = useState(toText(item?.stock));
   const [vehicleFit, setVehicleFit] = useState(item?.vehicleFit ?? '');
   const [duration, setDuration] = useState<number | null>(item?.durationMinutes ?? null);
@@ -119,6 +120,7 @@ function ItemForm({ item, providerType }: { item: CatalogItemDTO | null; provide
         brand: isPart ? brand.trim() || null : null,
         condition: isPart ? condition : null,
         price,
+        fittingPrice: isPart && fittingPrice !== undefined ? fittingPrice : null,
         stock: isPart ? toCount(stock) : null,
         vehicleFit: isPart ? vehicleFit.trim() || null : null,
         durationMinutes: isPart ? null : duration,
@@ -220,6 +222,15 @@ function ItemForm({ item, providerType }: { item: CatalogItemDTO | null; provide
         onChange={setPrice}
         hint={isPart ? 'What the customer pays you for one.' : 'Your standard price for this service.'}
       />
+
+      {isPart ? (
+        <AmountField
+          label="Fitting price (optional)"
+          value={fittingPrice}
+          onChange={setFittingPrice}
+          hint="Per item, if you can fit it for the customer. Drivers can add fitting when they order. Leave empty if you don’t fit it."
+        />
+      ) : null}
 
       {isPart ? (
         <Card style={{ gap: space.lg }}>

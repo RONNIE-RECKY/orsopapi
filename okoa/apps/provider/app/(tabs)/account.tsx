@@ -91,7 +91,7 @@ export default function Account() {
             subtitle={
               provider.pricedJobs.length
                 ? provider.pricedJobs.map((j) => JOB_TYPE_CONFIG[j].label).join(', ')
-                : provider.type === 'spare_parts'
+                : !cfg.dispatchable
                   ? 'Delivery fee for shop orders'
                   : 'Not set: you won’t receive jobs'
             }

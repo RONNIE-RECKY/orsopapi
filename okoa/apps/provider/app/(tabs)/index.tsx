@@ -15,7 +15,14 @@ import {
   useSocketEvent,
   type MapMarker,
 } from '@okoa/mobile';
-import { formatMoney, PROVIDER_TYPE_CONFIG, type OfferDTO, type ProviderProfileDTO } from '@okoa/shared';
+import {
+  formatMoney,
+  FUEL_TYPES,
+  PROVIDER_TYPE_CONFIG,
+  type FuelType,
+  type OfferDTO,
+  type ProviderProfileDTO,
+} from '@okoa/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -40,6 +47,7 @@ import {
   useProviderProfile,
   useSetAvailability,
   useStats,
+  useUpdateProvider,
 } from '@/api';
 import { ActionSheet } from '@/components/ActionSheet';
 import { JobCard } from '@/components/JobCard';
@@ -149,6 +157,7 @@ export default function Home() {
           <Offline provider={provider} />
         )}
 
+        {provider.type === 'fuel_station' ? <PumpCard provider={provider} /> : null}
         {online ? <BackgroundHint /> : null}
         <Today />
       </ScrollView>
@@ -306,6 +315,74 @@ function AccountAlerts({ provider }: { provider: ProviderProfileDTO }) {
     );
   }
   return null;
+}
+
+const FUEL_LABEL: Record<FuelType, string> = { petrol: 'Petrol', diesel: 'Diesel' };
+
+/** What drivers see when they choose a station, with stock switches for when a tank runs dry. */
+function PumpCard({ provider }: { provider: ProviderProfileDTO }) {
+  const update = useUpdateProvider();
+  const [error, setError] = useState<string | null>(null);
+  const sold = FUEL_TYPES.filter((t) => provider.fuelPrices?.[t]);
+
+  async function setStock(type: FuelType, inStock: boolean) {
+    setError(null);
+    const list = provider.fuelOutOfStock.filter((t) => t !== type);
+    try {
+      await update.mutateAsync({ fuelOutOfStock: inStock ? list : [...list, type] });
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  return (
+    <View>
+      <SectionTitle
+        action={
+          <Pressable onPress={() => router.push('/business/prices')} hitSlop={8} accessibilityRole="button">
+            <Text variant="label" color={colors.brand}>
+              Edit prices
+            </Text>
+          </Pressable>
+        }
+      >
+        Pump prices
+      </SectionTitle>
+      <View style={styles.week}>
+        {sold.length ? (
+          sold.map((type, i) => {
+            const inStock = !provider.fuelOutOfStock.includes(type);
+            return (
+              <Row key={type} gap={space.md} style={i > 0 ? { marginTop: space.md } : undefined}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="bodyStrong">{FUEL_LABEL[type]}</Text>
+                  <Text variant="caption" color={inStock ? colors.muted : colors.danger}>
+                    {formatMoney(provider.fuelPrices![type]!)} a litre · {inStock ? 'in stock' : 'out of stock'}
+                  </Text>
+                </View>
+                <Switch
+                  value={inStock}
+                  disabled={update.isPending}
+                  onValueChange={(on) => void setStock(type, on)}
+                  trackColor={{ true: colors.success, false: colors.lineStrong }}
+                  thumbColor="#fff"
+                  accessibilityLabel={`${FUEL_LABEL[type]} in stock`}
+                />
+              </Row>
+            );
+          })
+        ) : (
+          <Text color={colors.muted}>Add your pump prices so drivers can order fuel from you.</Text>
+        )}
+        <Text variant="caption" color={colors.subtle} style={{ marginTop: space.md }}>
+          {provider.isOnline
+            ? 'Drivers nearby can choose your station while you are online.'
+            : 'Drivers can only choose your station while you are online.'}
+        </Text>
+        {error ? <Notice tone="danger" title={error} /> : null}
+      </View>
+    </View>
+  );
 }
 
 /** Background location keeps offers coming when the app is not on screen. */

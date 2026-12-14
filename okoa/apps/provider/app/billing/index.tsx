@@ -72,6 +72,7 @@ export default function Billing() {
 function Balance({ summary }: { summary: BillingSummaryDTO }) {
   const { standing, balance, plan } = summary;
   const owes = balance > 0;
+  const owed = balance < 0;
   const pending = summary.payments.filter((p) => p.status === 'pending').reduce((sum, p) => sum + p.amount, 0);
 
   let note: string | null = null;
@@ -82,6 +83,8 @@ function Balance({ summary }: { summary: BillingSummaryDTO }) {
       standing === 'overdue'
         ? 'You are not receiving jobs or orders until this balance is paid.'
         : `Pay by ${formatDate(summary.payBy)} to keep receiving jobs and orders.`;
+  } else if (owed) {
+    note = 'Money customers paid in the app, less Okoa’s fees. Our finance team sends it to your mobile money number.';
   } else if (summary.nextRenewalAt) {
     note = `Next subscription on ${formatDate(summary.nextRenewalAt)}.`;
   }
@@ -89,7 +92,7 @@ function Balance({ summary }: { summary: BillingSummaryDTO }) {
   return (
     <Card style={{ gap: space.lg }}>
       <Row justify="space-between">
-        <Text color={colors.muted}>{owes ? 'Balance due' : balance < 0 ? 'Credit' : 'Balance'}</Text>
+        <Text color={colors.muted}>{owes ? 'Balance due' : owed ? 'Okoa owes you' : 'Balance'}</Text>
         <Pill label={BILLING_STANDING_LABEL[standing]} tone={STANDING_TONE[standing]} />
       </Row>
       <Text variant="display">{formatMoney(Math.abs(balance), plan.currency)}</Text>
@@ -105,12 +108,14 @@ function Balance({ summary }: { summary: BillingSummaryDTO }) {
           body="Our finance team confirms mobile money payments, usually within one working day."
         />
       ) : null}
-      <Button
-        title={owes ? 'Pay now' : 'Pay in advance'}
-        variant={owes ? 'primary' : 'secondary'}
-        icon="phone-portrait-outline"
-        onPress={() => router.push('/billing/pay')}
-      />
+      {owed ? null : (
+        <Button
+          title={owes ? 'Pay now' : 'Pay in advance'}
+          variant={owes ? 'primary' : 'secondary'}
+          icon="phone-portrait-outline"
+          onPress={() => router.push('/billing/pay')}
+        />
+      )}
     </Card>
   );
 }
@@ -119,10 +124,14 @@ function Plan({ summary }: { summary: BillingSummaryDTO }) {
   const { plan } = summary;
   const rows: [string, string][] = [
     ['Monthly subscription', formatMoney(plan.monthlyFee, plan.currency)],
-    ['Service fee per job', `${plan.serviceFeePercent}% of the job price`],
+    ['Service fee per fixed-price job', `${plan.serviceFeePercent}% of the price`],
+    ['Pairing fee per breakdown repair', formatMoney(plan.pairingFee, plan.currency)],
     ['Service fee per shop order', `${plan.orderFeePercent}% of the items`],
     ['Fees this month', formatMoney(summary.feesThisMonth, plan.currency)],
   ];
+  if (summary.collectedThisMonth) {
+    rows.push(['Paid to you in the app this month', formatMoney(summary.collectedThisMonth, plan.currency)]);
+  }
   return (
     <View>
       <SectionTitle>Your plan</SectionTitle>
@@ -137,8 +146,9 @@ function Plan({ summary }: { summary: BillingSummaryDTO }) {
           </View>
         ))}
         <Text variant="caption" color={colors.muted}>
-          Customers pay you directly. Okoa never charges drivers a booking fee; fuel itself is not charged a fee, only
-          your delivery fee. Unpaid balances pause your account {plan.graceDays} days after they fall due.
+          Customers pay in the app or in cash. Money paid in the app is held by Okoa and paid out to you, less fees.
+          Fuel itself is not charged a fee, only your delivery fee. Unpaid balances pause your account {plan.graceDays}{' '}
+          days after they fall due.
         </Text>
       </Card>
     </View>
@@ -188,7 +198,7 @@ function History({ summary }: { summary: BillingSummaryDTO }) {
           <EmptyState
             icon="receipt-outline"
             title="No charges yet"
-            body="Subscriptions and service fees appear here."
+            body="Subscriptions, service fees, money collected for you and payouts appear here."
           />
         )
       ) : summary.payments.length ? (

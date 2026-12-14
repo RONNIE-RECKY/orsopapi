@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 
 export const ORDER_STATUS_TONE: Record<OrderStatus, Tone> = {
+  awaiting_payment: 'neutral',
   placed: 'warning',
   accepted: 'info',
   ready: 'brand',
@@ -59,6 +60,7 @@ export function OrderCard({ order }: { order: OrderDTO }) {
               label={providerOrderStatusLabel(order.status, order.fulfilment)}
               tone={ORDER_STATUS_TONE[order.status]}
             />
+            {order.paidAt ? <Pill label="Paid" tone="success" icon="checkmark" /> : null}
             <Text variant="caption" color={colors.subtle}>
               {order.code}
             </Text>
