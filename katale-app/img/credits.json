@@ -1,1 +1,331 @@
-[]
+[
+ {
+  "what": "Avocado",
+  "file": "Avocado Hass - single and halved.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Avocado_Hass_-_single_and_halved.jpg",
+  "artist": "Ivar Leidus",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Beans (nambale)",
+  "file": "Beans Display for sale.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Beans_Display_for_sale.jpg",
+  "artist": "Yesua Aliki Uriah",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Beef",
+  "file": "Ennyama.JPG",
+  "page": "https://commons.wikimedia.org/wiki/File:Ennyama.JPG",
+  "artist": "MBABALI DENIS JORUM",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Eggplant",
+  "file": "Biringanya.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Biringanya.jpg",
+  "artist": "Bukulu Steven",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Cabbage",
+  "file": "An harvested Cabbage.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:An_harvested_Cabbage.jpg",
+  "artist": "Ssemmanda will",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Cassava flour",
+  "file": "Cassava flour.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Cassava_flour.jpg",
+  "artist": "Hajia Hijjah",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Carrots",
+  "file": "A basket Full of Carrots at Banda Market Kampala.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:A_basket_Full_of_Carrots_at_Banda_Market_Kampala.jpg",
+  "artist": "Reem M Hamid",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Cassava",
+  "file": "Cassava post harvest.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Cassava_post_harvest.jpg",
+  "artist": "Yesua Aliki Uriah",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Hot pepper",
+  "file": "Hot pepper on a side plate.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Hot_pepper_on_a_side_plate.jpg",
+  "artist": "Owobusingye",
+  "lic": "CC BY 4.0"
+ },
+ {
+  "what": "Local chicken",
+  "file": "Chicken in a stall on display for sale.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Chicken_in_a_stall_on_display_for_sale.jpg",
+  "artist": "Owobusingye",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Coriander",
+  "file": "Coriander leaves.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Coriander_leaves.jpg",
+  "artist": "Azaadsameer3",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Dodo (amaranth)",
+  "file": "Enva za doodo 1.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Enva_za_doodo_1.jpg",
+  "artist": "Denis kasozi",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Eggs",
+  "file": "Eggs (Amagi 01).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Eggs_(Amagi_01).jpg",
+  "artist": "Emmanuel Ssekaggo",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Garlic",
+  "file": "Garlic bulbs and cloves.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Garlic_bulbs_and_cloves.jpg",
+  "artist": "Ivar Leidus",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Ginger",
+  "file": "Ginger 005.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Ginger_005.jpg",
+  "artist": "ESTHER NAKITENDE",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Groundnut paste",
+  "file": "Groundnut Paste 02.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Groundnut_Paste_02.jpg",
+  "artist": "Ssemmanda will",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Groundnuts",
+  "file": "Groundnuts in the basket 01.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Groundnuts_in_the_basket_01.jpg",
+  "artist": "Denis kasozi",
+  "lic": "CC BY 4.0"
+ },
+ {
+  "what": "Green pepper",
+  "file": "Bugembe with his harvested green pepper.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Bugembe_with_his_harvested_green_pepper.jpg",
+  "artist": "Emmanuel Ssekaggo",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Irish potatoes",
+  "file": "Aerial view of irish potatoes in a sack in a market.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Aerial_view_of_irish_potatoes_in_a_sack_in_a_market.jpg",
+  "artist": "Owobusingye",
+  "lic": "CC BY 4.0"
+ },
+ {
+  "what": "Jackfruit",
+  "file": "Jackfruit.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Jackfruit.jpg",
+  "artist": "dboy",
+  "lic": "CC BY-SA 2.0"
+ },
+ {
+  "what": "Lemongrass",
+  "file": "Lemon Grass(Chai subi).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Lemon_Grass(Chai_subi).jpg",
+  "artist": "Nana Pearls",
+  "lic": "CC0"
+ },
+ {
+  "what": "Kalerwe Market",
+  "file": "Musoke Deo MDK-MUSO 48 VENDORS BUSY IN KALERWE MARKET-KAMPALA.png",
+  "page": "https://commons.wikimedia.org/wiki/File:Musoke_Deo_MDK-MUSO_48_VENDORS_BUSY_IN_KALERWE_MARKET-KAMPALA.png",
+  "artist": "MDK-MUSO",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Kasubi Market",
+  "file": "Fruits stall in Kasubi market.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Fruits_stall_in_Kasubi_market.jpg",
+  "artist": "Bruno ashimwe winks",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Nakasero Market",
+  "file": "Nakasero Market Kampala.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Nakasero_Market_Kampala.jpg",
+  "artist": "Kateregga1",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Owino Market",
+  "file": "ST. BALIKUDEMBE OWINO MARKET.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:ST._BALIKUDEMBE_OWINO_MARKET.jpg",
+  "artist": "Alvinategyeka",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Mangoes",
+  "file": "Mixed Brand Mango.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Mixed_Brand_Mango.jpg",
+  "artist": "Yesua Aliki Uriah",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Matooke",
+  "file": "Enkota z'amatooke.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Enkota_z%27amatooke.jpg",
+  "artist": "Namwanje Sauyah",
+  "lic": "CC0"
+ },
+ {
+  "what": "Millet flour",
+  "file": "Millet for making kwete.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Millet_for_making_kwete.jpg",
+  "artist": "Ssemmanda will",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Silver fish",
+  "file": "A woman changing mukene (silver fish) with a broom.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:A_woman_changing_mukene_(silver_fish)_with_a_broom.jpg",
+  "artist": "Ssemmanda will",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Nakati",
+  "file": "Nakati.JPG",
+  "page": "https://commons.wikimedia.org/wiki/File:Nakati.JPG",
+  "artist": "Bukulu Steven",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Sweet bananas",
+  "file": "Ekiwagu kya Bogoya ayengedde.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Ekiwagu_kya_Bogoya_ayengedde.jpg",
+  "artist": "Geossegawa",
+  "lic": "CC BY 4.0"
+ },
+ {
+  "what": "Garden eggs",
+  "file": "African eggplant also known as garden eggs 01.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:African_eggplant_also_known_as_garden_eggs_01.jpg",
+  "artist": "Zahara5555",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Red onions",
+  "file": "Onions at St Balikuddembe Market in Kampala Uganda.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Onions_at_St_Balikuddembe_Market_in_Kampala_Uganda.jpg",
+  "artist": "Ssemmanda will",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Oranges",
+  "file": "Oranges - whole-halved-segment.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Oranges_-_whole-halved-segment.jpg",
+  "artist": "Ivar Leidus",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Papaya",
+  "file": "Papaya cross section BNC.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Papaya_cross_section_BNC.jpg",
+  "artist": "Prathyush Thomas",
+  "lic": "GFDL 1.2"
+ },
+ {
+  "what": "Passion fruit",
+  "file": "Passion fruit.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Passion_fruit.jpg",
+  "artist": "Challiyan at Malayalam Wikipedia",
+  "lic": "CC BY 3.0"
+ },
+ {
+  "what": "Dry peas",
+  "file": "Kawo Peas.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Kawo_Peas.jpg",
+  "artist": "Ssemmanda will",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Pineapple",
+  "file": "Pineapple.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Pineapple.jpg",
+  "artist": "Renee Comet (Photographer)",
+  "lic": "Public domain"
+ },
+ {
+  "what": "Maize flour (posho)",
+  "file": "Maize flour.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Maize_flour.jpg",
+  "artist": "Hajia Hijjah",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Rice",
+  "file": "Rice grains (IRRI).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Rice_grains_(IRRI).jpg",
+  "artist": "IRRI Images",
+  "lic": "CC BY 2.0"
+ },
+ {
+  "what": "Smoked fish",
+  "file": "Ebye nyanja ebisike.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Ebye_nyanja_ebisike.jpg",
+  "artist": "Erina Mukuta",
+  "lic": "CC BY-SA 3.0"
+ },
+ {
+  "what": "Sweet potatoes",
+  "file": "Sweet potatoes for sale.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Sweet_potatoes_for_sale.jpg",
+  "artist": "ESTHER NAKITENDE",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Sukuma wiki",
+  "file": "Collard greens, sukuma wiki 1.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Collard_greens,_sukuma_wiki_1.jpg",
+  "artist": "Ssemmanda will",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Tilapia (fresh)",
+  "file": "Tilapia fish.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Tilapia_fish.jpg",
+  "artist": "Kalungi Nathan",
+  "lic": "CC BY-SA 4.0"
+ },
+ {
+  "what": "Tomatoes",
+  "file": "Enyanya kumudala.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Enyanya_kumudala.jpg",
+  "artist": "Erina Mukuta",
+  "lic": "CC BY-SA 3.0"
+ },
+ {
+  "what": "",
+  "file": "Watermelons.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Watermelons.jpg",
+  "artist": "Steve Evans",
+  "lic": "CC BY 2.0"
+ },
+ {
+  "what": "Yams",
+  "file": "Freshly harvested yams 01.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Freshly_harvested_yams_01.jpg",
+  "artist": "Geossegawa",
+  "lic": "CC BY 4.0"
+ }
+]

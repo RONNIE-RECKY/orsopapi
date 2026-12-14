@@ -1,1 +1,1 @@
-window.KATALE_IMGS=[];
+window.KATALE_IMGS=["avo", "bea", "bef", "bil", "cab", "caf", "car", "cas", "chi", "chk", "dha", "dod", "egs", "gar", "gin", "gnp", "gnu", "gpe", "ipo", "jak", "lem", "m-kal", "m-kas", "m-nks", "m-owi", "man", "mat", "mil", "muk", "nak", "ndz", "ntu", "oni", "ora", "pap", "pas", "pea", "pin", "pos", "ric", "smf", "spo", "suk", "til", "tom", "wat", "yam"];
