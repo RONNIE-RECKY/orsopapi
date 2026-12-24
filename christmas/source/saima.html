@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css">
+<style>
+body{background:#f5a000;position:relative;font-family:Space;color:#111}
+.scr{position:absolute;left:70px;top:70px;font-family:Caveat;font-weight:700;font-size:58px;color:#fff;transform:rotate(-4deg)}
+.h1{position:absolute;left:66px;top:128px;font-family:Archivo;font-size:118px;line-height:.9;letter-spacing:-.02em;color:#111}
+#tree{position:absolute;left:0;top:0;width:1080px;height:1350px}
+.tile{position:absolute;width:74px;height:74px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-family:Archivo;font-size:44px;box-shadow:0 6px 0 rgba(0,0,0,.28)}
+.msg{position:absolute;left:66px;width:360px;top:640px;font-size:25px;line-height:1.38;font-weight:500}
+.msg b{font-family:Caveat;font-size:38px;color:#fff;display:block;margin-bottom:8px;line-height:1}
+.base{position:absolute;left:0;right:0;bottom:0;height:200px;background:#111;display:flex;align-items:center;justify-content:space-between;padding:0 66px}
+.base img{height:118px;background:#fff;border-radius:16px;padding:12px 18px}
+.contact{color:#fff;font-size:21px;line-height:1.7;text-align:right}
+.contact span{color:#f5a000}
+.tri{position:absolute;width:0;height:0}
+</style></head><body>
+<div class="scr">from all of us,</div>
+<div class="h1">MERRY<br>CHRISTMAS</div>
+<div id="tree"></div>
+<div class="msg"><b>give the gift of reading</b>Every child deserves a fair chance to learn. Thank you for standing with us this year.</div>
+<div class="base"><img src="logo_saima.png"><div class="contact">saimadyslexiafoundationuganda.org<br><span>+256 778 390 426</span></div></div>
+<div class="grain" style="opacity:.18"></div>
+<script>
+const T=document.getElementById('tree');
+let seed=5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const rows=['★','WE','ALL','READ','LEARN','SHINE!'];
+const pal=[['#1d8f2e','#fff'],['#b6d82c','#111'],['#e8531a','#fff'],['#2f8be0','#fff'],['#fff','#111'],['#111','#f5a000']];
+const cx=730, TOP=365, step=84;
+rows.forEach((w,i)=>{const n=w.length;[...w].forEach((ch,j)=>{
+  const d=document.createElement('div');d.className='tile';d.textContent=ch;
+  const c=ch==='★'?['#111','#f5d000']:pal[Math.floor(rnd()*pal.length)];
+  d.style.background=c[0];d.style.color=c[1];
+  d.style.left=(cx+(j-(n-1)/2)*step-37)+'px';d.style.top=(TOP+i*step)+'px';
+  d.style.transform=`rotate(${(rnd()-.5)*14}deg)`;T.appendChild(d)})});
+// open book as trunk (SVG)
+const y0=TOP+rows.length*step+14;
+T.insertAdjacentHTML('beforeend',`<svg style="position:absolute;left:${cx-190}px;top:${y0}px" width="380" height="150" viewBox="0 0 380 150">
+<path d="M190 30 C140 0 60 0 10 18 L10 130 C60 112 140 112 190 142 Z" fill="#fff"/>
+<path d="M190 30 C240 0 320 0 370 18 L370 130 C320 112 240 112 190 142 Z" fill="#fff4df"/>
+<path d="M190 30 L190 142" stroke="#111" stroke-width="4"/>
+<path d="M10 130 C60 112 140 112 190 142 C240 112 320 112 370 130 L370 146 C320 128 240 128 190 150 C140 128 60 128 10 146 Z" fill="#111"/>
+${[0,1,2,3,4].map(k=>`<path d="M40 ${44+k*16} C90 ${34+k*16} 140 ${36+k*16} 170 ${50+k*16}" stroke="#111" stroke-width="3" fill="none" opacity=".25"/><path d="M210 ${50+k*16} C240 ${36+k*16} 290 ${34+k*16} 340 ${44+k*16}" stroke="#111" stroke-width="3" fill="none" opacity=".25"/>`).join('')}
+</svg>`);
+// triangle confetti echoing their flyer
+const tris=[[60,520,26,'#fff'],[960,250,34,'#111'],[1000,330,20,'#fff'],[470,560,18,'#111'],[990,820,28,'#fff'],[930,900,16,'#111'],[440,1040,16,'#fff']];
+tris.forEach(([x,y,s,c],i)=>T.insertAdjacentHTML('beforeend',`<svg style="position:absolute;left:${x}px;top:${y}px;transform:rotate(${i*37}deg)" width="${s*2}" height="${s*2}"><polygon points="${s},0 ${2*s},${1.7*s} 0,${1.7*s}" fill="${c}"/></svg>`));
+</script></body></html>

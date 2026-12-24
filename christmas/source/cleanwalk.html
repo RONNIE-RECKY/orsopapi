@@ -1,0 +1,55 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css">
+<style>
+body{background:radial-gradient(120% 80% at 70% 15%,#ffffff 0%,#eef4fa 55%,#dfe9f3 100%);position:relative;font-family:Space;color:#273a5e}
+svg{position:absolute;inset:0}
+.head{position:absolute;left:72px;top:96px}
+.kick{font-family:Space;font-weight:500;font-size:16px;letter-spacing:.32em;text-transform:uppercase;color:#6bb8e6}
+.h1{font-family:DMSerif;font-size:150px;line-height:.88;letter-spacing:-.02em;margin-top:22px}
+.h1 i{font-style:italic;color:#6bb8e6}
+.msg{position:absolute;left:72px;top:700px;width:360px;font-size:25px;line-height:1.42;color:#273a5e}
+.msg b{font-weight:500}
+.logo{position:absolute;left:72px;bottom:70px}
+.logo img{height:120px}
+.tag{position:absolute;right:72px;bottom:86px;font-size:15px;letter-spacing:.28em;text-transform:uppercase;text-align:right;line-height:1.8;color:#273a5e}
+.tag span{color:#6bb8e6}
+</style></head><body>
+<svg width="1080" height="1350" id="s"></svg>
+<div class="head"><div class="kick">CleanWalk · Christmas 2026</div><div class="h1">Fresh steps<br>into <i>Christmas.</i></div></div>
+<div class="msg">Thank you for trusting us with every step this year. <b>Merry Christmas</b> and a spotless, fresh New Year.</div>
+<div class="logo"><img src="logo_cleanwalk.png"></div>
+
+<div class="grain" style="opacity:.12"></div>
+<script>
+const svg=document.getElementById('s'),NS='http://www.w3.org/2000/svg';
+function el(n,a,p){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e}
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+// snow dots
+for(let i=0;i<160;i++){el('circle',{cx:rnd()*1080,cy:rnd()*1350,r:1+rnd()*3.2,fill:'#ffffff',opacity:.95})}
+for(let i=0;i<70;i++){el('circle',{cx:rnd()*1080,cy:rnd()*1350,r:1+rnd()*2,fill:'#6bb8e6',opacity:.25})}
+// sneaker sole print
+function sole(x,y,ang,left,op){
+  const g=el('g',{transform:`translate(${x} ${y}) rotate(${ang}) scale(${left?-.78:.78} .78)`,opacity:op});
+  const d='M0,-62 C22,-62 30,-40 29,-18 C28,2 20,10 19,22 C18,36 24,48 20,60 C15,72 -14,72 -19,60 C-23,48 -18,36 -19,22 C-20,8 -30,0 -29,-20 C-28,-44 -20,-62 0,-62 Z';
+  const id='c'+Math.random().toString(36).slice(2);
+  const cp=el('clipPath',{id},g); el('path',{d},cp);
+  el('path',{d,fill:'#273a5e',opacity:.12},g);
+  const lines=el('g',{'clip-path':`url(#${id})`},g);
+  for(let k=-60;k<70;k+=9){ // zigzag tread
+    let p=`M-35,${k}`;for(let s=-35;s<=35;s+=10)p+=` L${s+5},${k+((s/10)%2?4:-4)}`;
+    el('path',{d:p,stroke:'#273a5e','stroke-width':3.2,fill:'none',opacity:.55},lines);
+  }
+  el('path',{d,fill:'none',stroke:'#273a5e','stroke-width':2.5,opacity:.6},g);
+}
+// trail: bottom-left up toward top-right sparkle
+// S-curve walk from bottom-right edge up toward the headline
+const P=t=>[1060-t*420+Math.sin(t*Math.PI*1.6)*130, 1420-t*830];
+const pts=[];const N=11;for(let i=0;i<=N;i++)pts.push(P(i/N));
+for(let i=0;i<pts.length-1;i++){const [x,y]=pts[i],[x2,y2]=pts[i+1];const ang=Math.atan2(y2-y,x2-x)*180/Math.PI+90;
+  const nx=-(y2-y),ny=x2-x,l=Math.hypot(nx,ny),off=(i%2?1:-1)*24;
+  const g=sole(x+nx/l*off,y+ny/l*off,ang+(i%2?4:-4),i%2===0,0.25+0.75*i/pts.length)}
+// sparkles like the logo
+function star(x,y,r,fill,op){let p=[];for(let i=0;i<8;i++){const a=Math.PI/4*i-Math.PI/2,rr=i%2?r*.2:r;p.push((x+rr*Math.cos(a))+','+(y+rr*Math.sin(a)))}el('polygon',{points:p.join(' '),fill,opacity:op})}
+const [ex,ey]=pts[pts.length-1];
+star(ex+20,ey-60,54,'#6bb8e6',1);star(ex+105,ey-105,20,'#6bb8e6',.9);star(ex-60,ey-20,14,'#273a5e',.8);
+star(980,120,20,'#6bb8e6',.7);star(620,560,12,'#273a5e',.5);star(300,1000,14,'#6bb8e6',.7);
+</script></body></html>

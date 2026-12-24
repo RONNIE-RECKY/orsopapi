@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css">
+<style>
+body{background:#f3eee2;position:relative;font-family:Bricolage;color:#121512}
+.top{position:absolute;left:64px;right:64px;top:56px;display:flex;justify-content:space-between;align-items:flex-start}
+.top img{height:62px}
+.issue{font-family:Space;font-weight:500;font-size:15px;letter-spacing:.22em;text-align:right;line-height:1.7;text-transform:uppercase}
+.issue b{color:#1f8a2c}
+.rule{position:absolute;left:64px;right:64px;top:150px;border-top:2px solid #121512}
+.rule2{position:absolute;left:64px;right:64px;top:156px;border-top:1px solid #121512}
+svg.tree{position:absolute;left:0;top:175px}
+.side{position:absolute;left:64px;top:230px;writing-mode:vertical-rl;transform:rotate(180deg);font-family:Space;font-size:14px;letter-spacing:.35em;text-transform:uppercase;color:#5d665d}
+.side2{position:absolute;right:64px;top:230px;writing-mode:vertical-rl;font-family:Space;font-size:14px;letter-spacing:.35em;text-transform:uppercase;color:#5d665d}
+.head{position:absolute;left:64px;right:64px;top:905px}
+.h1{font-family:Fraunces;font-style:italic;font-weight:400;font-size:84px;line-height:.9;letter-spacing:-.01em}
+.h2{font-family:Bricolage;font-weight:800;font-size:142px;line-height:.86;letter-spacing:-.045em;margin-top:4px}
+.h2 span{color:#1f8a2c}
+.foot{position:absolute;left:64px;right:64px;bottom:58px;display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #121512;padding-top:22px}
+.msg{font-weight:500;font-size:25px;line-height:1.35;max-width:640px}
+.sig{font-family:Space;font-size:15px;letter-spacing:.22em;text-transform:uppercase;text-align:right;line-height:1.7}
+.sig b{color:#1f8a2c;font-weight:500}
+</style></head><body>
+<div class="top"><img src="logo_hive.png"><div class="issue">Holiday Edition<br><b>25 · 12 · 2026</b></div></div>
+<div class="rule"></div><div class="rule2"></div>
+<div class="side">Every cell connected</div>
+<div class="side2">Merry Christmas · 2026</div>
+<svg class="tree" width="1080" height="720" id="t"></svg>
+<div class="head"><div class="h1">Merry Christmas &amp; warm</div><div class="h2"><span>K</span>onnections</div></div>
+<div class="foot"><div class="msg">Thank you for being part of the hive this year. Wishing you rest, joy and a buzzing 2027.</div><div class="sig">From all of us at<br><b>Hive Konnect</b></div></div>
+<div class="grain"></div>
+<script>
+const svg=document.getElementById('t'),NS='http://www.w3.org/2000/svg';
+const r=34, w=Math.sqrt(3)*r, cx=540, TOP=150;
+function hex(x,y,rr){let p=[];for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30);p.push((x+rr*Math.cos(a)).toFixed(1)+','+(y+rr*Math.sin(a)).toFixed(1))}return p.join(' ')}
+function el(n,a){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);svg.appendChild(e);return e}
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const greens=['#1f8a2c','#2fae3c','#0f5a1a','#16702a','#7cc48a'];
+const rows=9; const centers=[];
+for(let i=0;i<rows;i++){const n=i+1;const y=TOP+i*r*1.5;for(let j=0;j<n;j++){const x=cx+(j-(n-1)/2)*w;centers.push([x,y,i,j,n])}}
+// connection lines between some neighbours (network)
+centers.forEach(([x,y,i,j])=>{centers.forEach(([x2,y2,i2])=>{if(i2===i+2&&Math.abs(x2-x)<w*0.6&&rnd()<.5)el('line',{x1:x,y1:y,x2:x2,y2:y2,stroke:'#121512','stroke-width':1.2,opacity:.25})})});
+centers.forEach(([x,y,i,j,n])=>{
+  const k=rnd(); let fill=greens[Math.floor(rnd()*greens.length)], stroke='none', sw=0;
+  if(k<.16){fill='#e8b931'} else if(k<.26){fill='none';stroke='#1f8a2c';sw=2.5}
+  else if(k<.31){fill='#121512'}
+  el('polygon',{points:hex(x,y,r-3),fill,stroke,'stroke-width':sw});
+  if(fill==='#e8b931'){el('circle',{cx:x,cy:y,r:5,fill:'#fff8dc'})}
+});
+// trunk: two dark cells
+const ty=TOP+rows*r*1.5; el('polygon',{points:hex(cx,ty,r-3),fill:'#121512'});
+el('polygon',{points:hex(cx,ty+r*1.5,r-3),fill:'none',stroke:'#121512','stroke-width':2.5});
+// star: logo-style node cluster
+const sy=TOP-r*1.7;
+[[0,0,22],[-40,-34,9],[44,-26,12],[30,30,7]].forEach(([dx,dy,rr])=>{el('line',{x1:cx,y1:sy,x2:cx+dx,y2:sy+dy,stroke:'#1f8a2c','stroke-width':3})});
+[[0,0,22],[-40,-34,9],[44,-26,12],[30,30,7]].forEach(([dx,dy,rr])=>{el('circle',{cx:cx+dx,cy:sy+dy,r:rr,fill:'#1f8a2c'})});
+// scattered loose cells drifting like snow/bees
+[[150,120,14],[930,210,18],[880,420,10],[190,470,12],[960,600,9],[110,640,16]].forEach(([x,y,rr],i)=>el('polygon',{points:hex(x,y,rr),fill:i%2?'#e8b931':'none',stroke:'#1f8a2c','stroke-width':2}));
+</script></body></html>
