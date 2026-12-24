@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css">
+<style>
+body{background:linear-gradient(#08142c 0%,#11264d 45%,#2a4e86 100%);position:relative;color:#fff}
+svg.scene{position:absolute;inset:0}
+.merry{position:absolute;left:70px;top:118px;font-family:Vibes;font-size:150px;line-height:.95;text-shadow:0 4px 20px rgba(0,0,0,.35)}
+.merry span{color:#6bb8e6}
+.sub{position:absolute;left:78px;top:420px;font-family:Space;font-weight:500;font-size:21px;letter-spacing:.3em;text-transform:uppercase;color:#cfe6f7}
+.sub b{color:#ff5a66;font-weight:500}
+.msg{position:absolute;right:70px;bottom:78px;width:300px;text-align:right;font-family:Space;font-weight:500;font-size:20px;line-height:1.45;color:#273a5e}
+</style></head><body>
+<svg class="scene" id="s" width="1080" height="1350"></svg>
+<div class="merry">Merry<br><span>Christmas</span></div>
+<div class="sub">Step into the season <b>fresh</b></div>
+<img class="logo" src="logo_cleanwalk.png" style="left:70px;top:1168px;height:120px">
+<svg class="hat" id="h"></svg>
+<div class="msg">Thank you for every step with us this year. Wishing you a spotless New Year!</div>
+<div class="grain" style="opacity:.1"></div>
+<script src="lib.js"></script>
+<script>
+const s=document.getElementById('s'); defs(s); seed(9);
+// stars + moon
+for(let i=0;i<90;i++)el(s,'circle',{cx:rnd()*1080,cy:rnd()*700,r:.6+rnd()*1.6,fill:'#fff',opacity:.4+rnd()*.6});
+el(s,'circle',{cx:880,cy:230,r:150,fill:'url(#glow)',opacity:.5});
+el(s,'circle',{cx:880,cy:230,r:62,fill:'#f4f1e6'});
+el(s,'circle',{cx:860,cy:215,r:10,fill:'#e2ddcc'});el(s,'circle',{cx:900,cy:255,r:7,fill:'#e2ddcc'});
+lights(s,14,70,['#ff3b4a','#6bb8e6','#fff6d5','#4be07a','#f2c14e']);
+// far hills with silhouette pines
+hills(s,860,'#1b3866',50);
+for(let i=0;i<14;i++)pine(s,30+i*80+rnd()*30,880+rnd()*20,120+rnd()*80,{snow:true,greens:['#0f2a4f','#14335e'],tiers:4});
+hills(s,950,'#dce8f3',40);
+snow(s,160);
+// tree with blue/silver/red baubles
+pine(s,770,1140,640,{tiers:6,ornaments:20,bulbs:28,garland:'#ffffff',star:'#f2c14e',balls:['url(#ballB)','url(#ballS)','url(#ballR)']});
+pine(s,1010,1100,300,{ornaments:5,bulbs:8,balls:['url(#ballB)','url(#ballR)']});
+pine(s,180,1050,250,{ornaments:4,bulbs:6,balls:['url(#ballB)','url(#ballR)']});
+gift(s,630,1078,100,80,'#6bb8e6','#ffffff');gift(s,850,1090,86,70,'#d4172a','#ffffff');gift(s,742,1106,74,56,'#273a5e','#6bb8e6');
+hills(s,1135,'#f4f8fc',22);
+// footprints in the snow walking to the tree
+function sole(x,y,ang,left,op){
+  const g=el(s,'g',{transform:`translate(${x} ${y}) rotate(${ang}) scale(${left?-.42:.42} .42)`,opacity:op});
+  el(g,'path',{d:'M0,-62 C22,-62 30,-40 29,-18 C28,2 20,10 19,22 C18,36 24,48 20,60 C15,72 -14,72 -19,60 C-23,48 -18,36 -19,22 C-20,8 -30,0 -29,-20 C-28,-44 -20,-62 0,-62 Z',fill:'#9fb6cf'});
+  for(let k=-50;k<62;k+=14)el(g,'line',{x1:-22,y1:k,x2:22,y2:k,stroke:'#f4f8fc','stroke-width':5});
+}
+const pts=[];for(let i=0;i<=8;i++){const t=i/8;pts.push([560+t*120,1380-t*250+Math.sin(t*4)*14])}
+for(let i=0;i<pts.length-1;i++){const [x,y]=pts[i],[x2,y2]=pts[i+1];const a=Math.atan2(y2-y,x2-x)*180/Math.PI+90;
+  const nx=-(y2-y),ny=x2-x,l=Math.hypot(nx,ny),o=(i%2?1:-1)*12;sole(x+nx/l*o,y+ny/l*o,a,i%2===0,.5+.5*(1-i/pts.length))}
+snow(s,30,1080,1350,.5);
+const h=document.getElementById('h');defs(h);santaHat(h,112,1180,.5,-22);
+</script></body></html>

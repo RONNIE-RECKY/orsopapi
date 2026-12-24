@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css">
+<style>
+body{background:radial-gradient(90% 60% at 50% 45%,#16603a 0%,#0b3d22 55%,#052514 100%);position:relative;color:#fff}
+svg.scene{position:absolute;inset:0}
+.t{position:absolute;left:0;right:0;text-align:center}
+.merry{top:118px;font-family:Vibes;font-size:178px;line-height:1;color:#f2c14e;text-shadow:0 4px 18px rgba(0,0,0,.35)}
+.xmas{top:268px;font-family:Bricolage;font-weight:800;font-size:104px;letter-spacing:.07em;line-height:1;text-shadow:0 4px 18px rgba(0,0,0,.35)}
+.sub{top:392px;font-family:Space;font-weight:500;font-size:21px;letter-spacing:.3em;color:#f2c14e;text-transform:uppercase}
+.msg{top:1302px;font-family:Space;font-weight:500;font-size:19px;letter-spacing:.06em;color:#0b3d22}
+</style></head><body>
+<svg class="scene" id="s" width="1080" height="1350"></svg>
+<div class="t merry">Merry</div>
+<div class="t xmas">CHRISTMAS</div>
+<div class="t sub">&amp; a happy new year 2027</div>
+<img class="logo" src="logo_hive.png" style="left:347px;top:1166px;height:108px">
+<svg class="hat" id="h"></svg>
+<div class="t msg">Thank you for being part of the hive this year</div>
+<div class="grain" style="opacity:.12"></div>
+<script src="lib.js"></script>
+<script>
+const s=document.getElementById('s'); defs(s); seed(21);
+snow(s,170);
+for(let i=0;i<10;i++)flake(s,60+rnd()*960,470+rnd()*520,8+rnd()*12,.35);
+lights(s,18,80,['#ff3b4a','#f2c14e','#fff6d5','#4be07a','#4aa8e0']);
+// back hills + small trees
+hills(s,1020,'#d7e4ea',30);
+pine(s,95,1050,230,{ornaments:3,bulbs:4,greens:['#0c4d24','#11602f']});
+pine(s,985,1045,250,{ornaments:3,bulbs:4,greens:['#0c4d24','#11602f']});
+pine(s,230,1080,330,{ornaments:5,bulbs:8,garland:'#f2c14e'});
+pine(s,850,1085,350,{ornaments:5,bulbs:8,garland:'#f2c14e'});
+// main tree with honeycomb (hexagon) ornaments for the hive
+const hex=(g,x,y,r)=>{let p=[];for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30);p.push(`${x+r*1.25*Math.cos(a)},${y+r*1.25*Math.sin(a)}`)}
+  el(g,'polygon',{points:p.join(' '),fill:'url(#ballG)',stroke:'#fff3c4','stroke-width':2});};
+pine(s,540,1110,610,{tiers:6,ornaments:18,bulbs:26,garland:'#f2c14e',star:'#f2c14e',custom:hex,customRate:.45,balls:['url(#ballR)','url(#ballS)']});
+// gifts
+gift(s,400,1052,90,72,'#d4172a','#f2c14e');gift(s,600,1060,78,64,'#f2c14e','#d4172a');gift(s,488,1076,70,52,'#1f8a45','#fff');
+hills(s,1120,'#f4f8fa',26);
+snow(s,40,1080,1350,.6);
+// Santa hat on the logo
+const h=document.getElementById('h');defs(h);santaHat(h,378,1178,.52,-20);
+</script></body></html>

@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css">
+<style>
+body{background:radial-gradient(90% 60% at 50% 40%,#d01b27 0%,#a50f1a 55%,#6e0710 100%);position:relative;color:#fff}
+svg.scene{position:absolute;inset:0}
+.t{position:absolute;left:0;right:0;text-align:center}
+.merry{top:108px;font-family:Vibes;font-size:160px;line-height:1;text-shadow:0 4px 18px rgba(0,0,0,.35)}
+.sub{top:300px;font-family:Space;font-weight:500;font-size:22px;letter-spacing:.28em;text-transform:uppercase;color:#ffc94d}
+.sub2{top:338px;font-family:Caveat;font-weight:700;font-size:40px;color:#fff}
+.contact{top:1300px;font-family:Space;font-weight:500;font-size:19px;color:#7d0710;letter-spacing:.04em}
+</style></head><body>
+<svg class="scene" id="s" width="1080" height="1350"></svg>
+<div class="t merry">Merry Christmas</div>
+<div class="t sub">Saima Dyslexia Foundation Uganda</div>
+<div class="t sub2">give the gift of reading this Christmas</div>
+<img class="logo" src="logo_saima.png" style="left:410px;top:1150px;height:122px">
+<svg class="hat" id="h"></svg>
+<div class="t contact">saimadyslexiafoundationuganda.org &nbsp;·&nbsp; +256 778 390 426</div>
+<div class="grain" style="opacity:.12"></div>
+<script src="lib.js"></script>
+<script>
+const s=document.getElementById('s'); defs(s); seed(4);
+// faint alphabet pattern in the background
+const L='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+for(let i=0;i<34;i++)el(s,'text',{x:rnd()*1080,y:420+rnd()*620,'font-family':'Archivo','font-size':30+rnd()*50,fill:'#fff',opacity:.045,transform:''},L[Math.floor(rnd()*26)]);
+snow(s,150);
+lights(s,16,80,['#1d8f2e','#b6d82c','#f5a000','#2f8be0','#ffd23f']);
+hills(s,1040,'#f1d9da',26);
+pine(s,150,1080,300,{ornaments:5,bulbs:8,garland:'#ffd23f'});
+pine(s,930,1080,320,{ornaments:5,bulbs:8,garland:'#ffd23f'});
+// main tree: alphabet-tile ornaments in Saima colours
+const cols=[['#1d8f2e','#fff'],['#b6d82c','#111'],['#f5a000','#111'],['#2f8be0','#fff'],['#ffffff','#c3141f']];
+let li=0;const word='ABC';
+const tile=(g,x,y,r)=>{const c=cols[Math.floor(rnd()*cols.length)],w=r*2.6;
+  const gg=el(g,'g',{transform:`rotate(${(rnd()-.5)*24} ${x} ${y})`});
+  el(gg,'line',{x1:x,y1:y-w*.5,x2:x,y2:y-w*.9,stroke:'#ffd23f','stroke-width':2});
+  el(gg,'rect',{x:x-w/2,y:y-w/2,width:w,height:w,rx:w*.18,fill:c[0],stroke:'#000','stroke-opacity':.15});
+  el(gg,'text',{x,y:y+w*.3,'text-anchor':'middle','font-family':'Archivo','font-size':w*.72,fill:c[1]},word[li++%word.length]);};
+pine(s,540,1110,640,{tiers:6,ornaments:20,bulbs:26,garland:'#ffd23f',star:'#ffd23f',custom:tile,customRate:.55,balls:['url(#ballG)','url(#ballS)','url(#ballB)']});
+// stacked books + gifts under the tree
+function book(x,y,w,h,c){el(s,'rect',{x,y,width:w,height:h,rx:3,fill:c});el(s,'rect',{x:x+6,y:y+3,width:w-12,height:h-6,fill:'#fff8e6'});el(s,'rect',{x,y,width:14,height:h,fill:c});el(s,'rect',{x:x+20,y:y+h/2-2,width:w-40,height:4,fill:c,opacity:.5})}
+book(372,1088,150,26,'#1d8f2e');book(382,1064,130,24,'#2f8be0');book(366,1042,140,22,'#f5a000');
+gift(s,590,1046,96,78,'#1d8f2e','#ffd23f');gift(s,696,1076,70,50,'#f5a000','#c3141f');
+hills(s,1125,'#fbf6f6',22);
+snow(s,30,1080,1350,.5);
+const h=document.getElementById('h');defs(h);santaHat(h,462,1178,.42,-16);
+</script></body></html>
