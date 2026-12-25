@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css">
+<style>
+body{background:#0b0906;position:relative;color:#fff}
+.bg{position:absolute;inset:0;width:1080px;height:1350px;object-fit:cover}
+.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,4,2,.55) 0%,rgba(5,4,2,0) 30%,rgba(5,4,2,0) 66%,rgba(5,4,2,.85) 86%,rgba(5,4,2,.95) 100%)}
+.t{position:absolute;left:0;right:0;text-align:center}
+.merry{top:56px;font-family:Vibes;font-size:150px;line-height:1;color:#f2c14e;text-shadow:0 4px 24px rgba(0,0,0,.6)}
+.xmas{top:190px;font-family:Bricolage;font-weight:800;font-size:84px;letter-spacing:.12em;text-shadow:0 4px 24px rgba(0,0,0,.6)}
+.sub{top:1300px;font-family:Space;font-weight:500;font-size:19px;letter-spacing:.26em;text-transform:uppercase;color:#f2c14e}
+</style></head><body>
+<img class="bg" src="photos/hive.png">
+<div class="shade"></div>
+<div class="t merry">Merry</div>
+<div class="t xmas">CHRISTMAS</div>
+<img class="logo" src="logo_hive_white.png" style="left:370px;top:1168px;height:96px">
+<svg class="hat" id="h"></svg>
+<div class="t sub">&amp; a happy new year 2027</div>
+<script src="lib.js"></script>
+<script>const h=document.getElementById('h');defs(h);santaHat(h,398,1180,.46,-20);</script>
+</body></html>
